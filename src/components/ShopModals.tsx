@@ -1115,3 +1115,203 @@ export function SearchOverlay({
     </div>
   );
 }
+
+export type PolicyType = 'refund' | 'terms' | 'privacy';
+
+const POLICY_TABS: { id: PolicyType; label: string }[] = [
+  { id: 'refund', label: '교환/환불 정책' },
+  { id: 'terms', label: '이용약관' },
+  { id: 'privacy', label: '개인정보처리방침' },
+];
+
+const POLICY_CONTENT: Record<
+  PolicyType,
+  { title: string; subtitle: string; effectiveDate: string; sections: { heading: string; body: string }[] }
+> = {
+  refund: {
+    title: '교환/환불 정책',
+    subtitle: '멍득템 교환·반품 및 환불 기준 안내',
+    effectiveDate: '시행일: 2026년 1월 1일',
+    sections: [
+      {
+        heading: '1. 교환·반품 가능 기간',
+        body: '상품 수령일로부터 7일 이내 미개봉·미훼손 상태인 경우에 한해 교환 및 반품이 가능합니다. 상품 하자 또는 오배송의 경우 수령일로부터 30일 이내에 접수하실 수 있습니다.',
+      },
+      {
+        heading: '2. 배송비 부담 기준',
+        body: '단순 변심에 의한 교환·반품 시 왕복 배송비는 고객 부담이며, 제품 불량·파손·오배송 등 당사 귀책 사유인 경우 배송비는 전액 당사가 부담합니다.',
+      },
+      {
+        heading: '3. 교환·반품 불가 사유',
+        body: '포장을 개봉하여 상품 가치가 훼손된 경우, 반려견이 섭취하거나 사용한 흔적이 있는 경우, 소비기한이 임박한 특가 상품으로 사전 고지된 경우에는 교환·반품이 제한될 수 있습니다.',
+      },
+      {
+        heading: '4. 환불 처리 안내',
+        body: '반품 상품 입고 및 검수 완료 후 영업일 기준 3일 이내 결제 수단으로 환불되며, 사용하신 적립금은 환불 완료 시 동일하게 복구됩니다.',
+      },
+      {
+        heading: '5. 접수 및 반품 주소지',
+        body: '경기도 남양주시 다산순환로 20 다산현대프리미어캠퍼스몰 6층 AA-06-019 (고객센터: support@mung-deuktem.co.kr / 070-4833-6890)',
+      },
+    ],
+  },
+  terms: {
+    title: '이용약관',
+    subtitle: '멍득템 서비스 이용 기본 약관',
+    effectiveDate: '시행일: 2026년 1월 1일',
+    sections: [
+      {
+        heading: '제1조 (목적)',
+        body: '본 약관은 멍 득템(이하 "회사")이 운영하는 온라인 스토어(mung-deuktem.shop)에서 제공하는 전자상거래 관련 서비스의 이용 조건 및 절차, 회사와 이용자의 권리·의무를 규정함을 목적으로 합니다.',
+      },
+      {
+        heading: '제2조 (회원가입 및 계정 관리)',
+        body: '이용자는 회사가 정한 절차에 따라 회원가입을 신청할 수 있으며, 계정 정보 관리 책임은 회원 본인에게 있습니다. 타인의 정보를 도용하거나 부정한 목적으로 서비스를 이용할 수 없습니다.',
+      },
+      {
+        heading: '제3조 (주문 및 계약의 성립)',
+        body: '구매 신청 및 결제 확인이 완료된 시점에 주문 계약이 성립됩니다. 재고 부족 등 부득이한 사유로 공급이 어려운 경우 지체 없이 안내하고 환불 조치합니다.',
+      },
+      {
+        heading: '제4조 (적립금 및 멤버십 운영)',
+        body: '적립금은 회사가 안내하는 기준에 따라 적립·사용할 수 있으며 현금으로 환급되지 않습니다. 주문 취소 또는 환불 시 사용한 적립금은 복구되며, 해당 주문으로 적립된 포인트는 회수됩니다.',
+      },
+      {
+        heading: '제5조 (분쟁 해결 및 고객센터)',
+        body: '서비스 이용 중 발생한 문의나 불편 사항은 고객센터(support@mung-deuktem.co.kr / 070-4833-6890)로 접수하실 수 있으며, 회사는 신속하고 성실하게 처리합니다.',
+      },
+    ],
+  },
+  privacy: {
+    title: '개인정보처리방침',
+    subtitle: '회원 및 주문 정보 보호 안내',
+    effectiveDate: '시행일: 2026년 1월 1일',
+    sections: [
+      {
+        heading: '1. 수집하는 개인정보 항목',
+        body: '회원가입 및 주문·배송 처리를 위해 이름, 이메일, 휴대전화번호, 배송지 주소, 결제 및 주문 내역 정보를 최소한으로 수집합니다.',
+      },
+      {
+        heading: '2. 개인정보 이용 목적',
+        body: '수집된 개인정보는 회원 식별 및 멤버십·적립금 관리, 상품 주문·배송 및 CS 응대, 법령상 의무 이행 목적으로만 사용됩니다.',
+      },
+      {
+        heading: '3. 보유 및 이용 기간',
+        body: '회원 탈퇴 시 지체 없이 파기하는 것을 원칙으로 하며, 전자상거래 등에서의 소비자보호에 관한 법률에 따라 계약·청약철회 기록(5년), 대금결제 및 재화 공급 기록(5년), 소비자 불만 처리 기록(3년)을 보관합니다.',
+      },
+      {
+        heading: '4. 개인정보의 안전성 확보 조치',
+        body: '회사는 이용자의 개인정보를 안전하게 관리하기 위해 접근 권한 제한, 암호화 저장, 보안 접속(HTTPS) 등 필요한 관리적·기술적 조치를 시행합니다.',
+      },
+      {
+        heading: '5. 개인정보 보호 문의',
+        body: '개인정보 열람·정정·삭제 요청 및 관련 문의는 개인정보 보호 담당 고객센터(support@mung-deuktem.co.kr / 070-4833-6890)로 연락해 주세요.',
+      },
+    ],
+  },
+};
+
+export function PolicyModal({
+  policy,
+  onSelectPolicy,
+  onClose,
+}: {
+  policy: PolicyType | null;
+  onSelectPolicy?: (policy: PolicyType) => void;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    if (!policy) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [policy, onClose]);
+
+  if (!policy) return null;
+  const content = POLICY_CONTENT[policy];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="policy-modal-title"
+    >
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="정책 창 닫기"
+        className="fixed inset-0 bg-black/45 cursor-pointer"
+      />
+      <div className="relative z-10 w-full max-w-lg h-[560px] max-h-[85vh] bg-white border border-[#E5DFD5] p-6 sm:p-8 flex flex-col overflow-hidden shadow-lg">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#EAE4DB] shrink-0">
+          <div>
+            <h2 id="policy-modal-title" className="text-lg font-semibold text-[#1C1B19]">
+              {content.title}
+            </h2>
+            <p className="text-xs text-[#756F67] mt-1">{content.subtitle}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="닫기"
+            className="p-2 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {onSelectPolicy && (
+          <div className="flex items-center gap-4 pt-3 border-b border-[#F0ECE6] shrink-0">
+            {POLICY_TABS.map((tab) => {
+              const active = tab.id === policy;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onSelectPolicy(tab.id)}
+                  className={`pb-2.5 text-xs transition-colors border-b-2 -mb-[1px] cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'border-[#1C1B19] text-[#1C1B19] font-semibold'
+                      : 'border-transparent text-[#756F67] hover:text-[#1C1B19]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="flex-1 min-h-0 py-5 space-y-4 overflow-y-auto text-xs text-[#57524C] leading-relaxed">
+          {content.sections.map((section) => (
+            <div key={section.heading} className="space-y-1">
+              <h3 className="text-[13px] font-semibold text-[#1C1B19]">{section.heading}</h3>
+              <p>{section.body}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="pt-4 border-t border-[#EAE4DB] flex items-center justify-between gap-4 shrink-0">
+          <span className="text-[11px] text-[#756F67]">{content.effectiveDate}</span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] cursor-pointer"
+          >
+            확인
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

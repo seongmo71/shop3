@@ -6,6 +6,8 @@ import {
   BenefitModal,
   CartDrawer,
   MemberModal,
+  PolicyModal,
+  PolicyType,
   SearchOverlay,
   ShippingModal,
 } from './components/ShopModals';
@@ -213,6 +215,7 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [benefitOpen, setBenefitOpen] = useState(false);
+  const [policyModal, setPolicyModal] = useState<PolicyType | null>(null);
   const [memberModalOpen, setMemberModalOpen] = useState(false);
   const [shippingOpen, setShippingOpen] = useState(false);
   const [directOrderItem, setDirectOrderItem] = useState<CartItem | null>(null);
@@ -724,10 +727,15 @@ export default function App() {
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="text-xl font-semibold tracking-tight text-[#1C1B19] whitespace-nowrap shrink-0 cursor-pointer"
-            style={{ fontFamily: 'var(--font-display)' }}
+            aria-label="멍득템 홈으로 이동"
+            className="flex items-center shrink-0 cursor-pointer"
           >
-            멍득템
+            <img
+              src="/images/site/logo3.png"
+              alt="멍득템"
+              referrerPolicy="no-referrer"
+              className="h-9 sm:h-10 w-auto object-contain mix-blend-multiply"
+            />
           </button>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#57524C]">
@@ -1355,30 +1363,55 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-[#E5DFD5] bg-white mt-12" id="customer-center">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 grid md:grid-cols-12 gap-8 items-start">
-          <div className="md:col-span-3">
-            <span className="text-lg font-semibold" style={{ fontFamily: 'var(--font-display)' }}>
-              멍득템
-            </span>
-            <p className="text-xs text-[#756F67] mt-2">반려견의 건강한 하루를 위한 큐레이션 스토어</p>
+      <footer className="border-t border-[#E5DFD5] bg-white mt-8" id="customer-center">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 md:grid-cols-[25%_50%_25%] gap-4 md:gap-0 items-center">
+          <div className="min-w-0 md:pr-6">
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              aria-label="멍득템 홈으로 이동"
+              className="flex items-center cursor-pointer"
+            >
+              <img
+                src="/images/site/logo3.png"
+                alt="멍득템"
+                referrerPolicy="no-referrer"
+                className="h-7 w-auto object-contain mix-blend-multiply"
+              />
+            </button>
+            <p className="text-[11px] text-[#756F67] mt-1">반려견의 건강한 하루를 위한 큐레이션 스토어</p>
           </div>
-          <div className="md:col-span-6 text-xs text-[#57524C] space-y-1.5 leading-relaxed">
+          <div className="min-w-0 md:px-6 md:text-center text-[11px] text-[#57524C] space-y-0.5 leading-snug">
             <p>상호: 멍 득템 | 대표자명: 정동일</p>
             <p>사업자등록번호: 123-45-67890 | 통신판매업신고번호: 제 1234-경기-5678 호</p>
             <p>경기도 남양주시 다산순환로 20 다산현대프리미어캠퍼스몰 6층 AA-06-019</p>
             <p>고객센터: support@mung-deuktem.co.kr | 070-4833-6890</p>
           </div>
-          <div className="md:col-span-3 flex md:justify-end gap-4 text-xs text-[#57524C]">
-            <button type="button" onClick={() => navigate('/benefit')} className="hover:text-[#1C1B19] cursor-pointer">
-              혜택 안내
+          <div className="min-w-0 md:pl-6 flex flex-col items-start md:items-end gap-1 text-[11px] text-[#57524C]">
+            <button
+              type="button"
+              onClick={() => setPolicyModal('refund')}
+              className="hover:text-[#1C1B19] cursor-pointer"
+            >
+              교환/환불 정책
             </button>
-            <button type="button" onClick={() => navigate('/guide')} className="hover:text-[#1C1B19] cursor-pointer">
-              케어 가이드
+            <button
+              type="button"
+              onClick={() => setPolicyModal('terms')}
+              className="hover:text-[#1C1B19] cursor-pointer"
+            >
+              이용약관
+            </button>
+            <button
+              type="button"
+              onClick={() => setPolicyModal('privacy')}
+              className="hover:text-[#1C1B19] cursor-pointer"
+            >
+              개인정보처리방침
             </button>
           </div>
         </div>
-        <div className="border-t border-[#F0ECE6] py-4 px-4 text-center text-xs text-[#756F67]">
+        <div className="border-t border-[#F0ECE6] py-2.5 px-4 text-center text-[11px] text-[#756F67]">
           Copyright © 2026 mung-deuktem.shop All rights reserved.
         </div>
       </footer>
@@ -1488,6 +1521,11 @@ export default function App() {
           setOrderReceipt(null);
           setOrderError('');
         }}
+      />
+      <PolicyModal
+        policy={policyModal}
+        onSelectPolicy={setPolicyModal}
+        onClose={() => setPolicyModal(null)}
       />
     </div>
   );
