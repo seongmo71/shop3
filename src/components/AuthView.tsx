@@ -9,9 +9,10 @@ interface AuthViewProps {
   currentUser: User | null;
   onNavigate: (path: string) => void;
   onRefreshMember: () => Promise<void>;
+  onDemoLogin?: () => void;
 }
 
-export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: AuthViewProps) {
+export function AuthView({ mode, currentUser, onNavigate, onRefreshMember, onDemoLogin }: AuthViewProps) {
   const isSignup = mode === 'signup';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -300,6 +301,21 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
             </svg>
             Google 계정으로 계속하기
           </button>
+
+          {onDemoLogin && (
+            <div className="mt-4 pt-4 border-t border-dashed border-[#D9D2C7] space-y-2">
+              <button
+                type="button"
+                onClick={onDemoLogin}
+                className="w-full py-2.5 px-4 border border-[#9A4329] bg-[#FDF4F2] text-[#9A4329] text-sm font-medium hover:bg-[#F9E8E3] transition-colors cursor-pointer"
+              >
+                UI 확인용 임시 로그인
+              </button>
+              <p className="text-[11px] text-[#756F67] text-center leading-relaxed">
+                샘플 주문 12건과 적립금 내역으로 멤버십 화면을 바로 확인합니다.
+              </p>
+            </div>
+          )}
 
           <div className="mt-6 pt-5 border-t border-[#EAE4DB] text-center">
             <button

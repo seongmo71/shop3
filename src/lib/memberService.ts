@@ -16,6 +16,7 @@ export interface MemberSnapshot {
   contact: UserPrivateContact | null;
   pointsHistory: PointsHistoryEntry[];
   orders: OrderRecord[];
+  ordersTotalCount: number;
   wishlistIds: number[];
 }
 
@@ -38,6 +39,34 @@ function toMs(isoString: string | null | undefined): number {
   if (!isoString) return Date.now();
   const parsed = Date.parse(isoString);
   return Number.isNaN(parsed) ? Date.now() : parsed;
+}
+
+const ORDER_SELECT_COLUMNS =
+  'id, user_id, order_number, items_summary, item_count, subtotal, points_used, points_earned, discount_won, total_amount, status, tracking_number, recipient_name, phone, postcode, address, address_detail, delivery_request, created_at, updated_at';
+
+function mapOrderRow(row: Record<string, unknown>): OrderRecord {
+  return {
+    id: String(row.id),
+    uid: String(row.user_id),
+    orderNumber: String(row.order_number),
+    itemsSummary: String(row.items_summary),
+    itemCount: Number(row.item_count),
+    subtotal: Number(row.subtotal),
+    pointsUsed: Number(row.points_used),
+    pointsEarned: Number(row.points_earned),
+    discountWon: Number(row.discount_won),
+    totalAmount: Number(row.total_amount),
+    status: row.status as OrderRecord['status'],
+    trackingNumber: String(row.tracking_number ?? ''),
+    recipientName: String(row.recipient_name),
+    phone: String(row.phone),
+    postcode: String(row.postcode ?? ''),
+    address: String(row.address),
+    addressDetail: String(row.address_detail ?? ''),
+    deliveryRequest: String(row.delivery_request ?? ''),
+    createdAtMs: toMs(row.created_at as string | null | undefined),
+    updatedAtMs: toMs(row.updated_at as string | null | undefined),
+  };
 }
 
 export async function ensureMemberAccount(fallbackName?: string): Promise<{ schemaReady: boolean }> {
@@ -75,9 +104,7 @@ export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
       .limit(50),
     supabase
       .from('orders')
-      .select(
-        'id, user_id, order_number, items_summary, item_count, subtotal, points_used, points_earned, discount_won, total_amount, status, tracking_number, recipient_name, phone, postcode, address, address_detail, delivery_request, created_at, updated_at',
-      )
+      .select(ORDER_SELECT_COLUMNS, { count: 'exact' })
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(30),
@@ -96,6 +123,7 @@ export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
       contact: null,
       pointsHistory: [],
       orders: [],
+      ordersTotalCount: 0,
       wishlistIds: [],
     };
   }
@@ -141,28 +169,9 @@ export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
     createdAtMs: toMs(row.created_at),
   }));
 
-  const orders: OrderRecord[] = (ordersRes.data || []).map((row) => ({
-    id: String(row.id),
-    uid: String(row.user_id),
-    orderNumber: String(row.order_number),
-    itemsSummary: String(row.items_summary),
-    itemCount: Number(row.item_count),
-    subtotal: Number(row.subtotal),
-    pointsUsed: Number(row.points_used),
-    pointsEarned: Number(row.points_earned),
-    discountWon: Number(row.discount_won),
-    totalAmount: Number(row.total_amount),
-    status: row.status as OrderRecord['status'],
-    trackingNumber: String(row.tracking_number ?? ''),
-    recipientName: String(row.recipient_name),
-    phone: String(row.phone),
-    postcode: String(row.postcode ?? ''),
-    address: String(row.address),
-    addressDetail: String(row.address_detail ?? ''),
-    deliveryRequest: String(row.delivery_request ?? ''),
-    createdAtMs: toMs(row.created_at),
-    updatedAtMs: toMs(row.updated_at),
-  }));
+  const orders: OrderRecord[] = (ordersRes.data || []).map((row) =>
+    mapOrderRow(row as Record<string, unknown>),
+  );
 
   const wishlistIds = (wishlistRes.data || []).map((row) => Number(row.product_id));
 
@@ -172,8 +181,30 @@ export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
     contact,
     pointsHistory,
     orders,
+    ordersTotalCount: typeof ordersRes.count === 'number' ? ordersRes.count : orders.length,
     wishlistIds,
   };
+}
+
+export async function fetchOrdersPage(
+  userId: string,
+  offset: number,
+  limit = 5,
+): Promise<OrderRecord[]> {
+  const safeOffset = Math.max(0, Math.floor(offset));
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  const { data, error } = await supabase
+    .from('orders')
+    .select(ORDER_SELECT_COLUMNS)
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .range(safeOffset, safeOffset + safeLimit - 1);
+
+  if (error) {
+    throw new Error(error.message || '추가 주문 내역을 불러오지 못했습니다.');
+  }
+
+  return (data || []).map((row) => mapOrderRow(row as Record<string, unknown>));
 }
 
 export async function updateMemberDisplayName(displayName: string): Promise<void> {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import { ArrowRight, Heart, Menu, Search, ShoppingBag, User as UserIcon, X } from 'lucide-react';
 import { AuthView } from './components/AuthView';
@@ -9,6 +9,7 @@ import {
   SearchOverlay,
   ShippingModal,
 } from './components/ShopModals';
+import { SupportPage } from './components/SupportPage';
 import {
   careGuides,
   categories,
@@ -16,10 +17,12 @@ import {
   products,
   tierMetadata,
 } from './data/catalog';
+import { createDemoMemberData, DEMO_USER } from './lib/demoMember';
 import { supabase } from './lib/supabase';
 import {
   cancelMemberOrder,
   ensureMemberAccount,
+  fetchOrdersPage,
   loadMemberState,
   placeOrderAtomic,
   toggleMemberWishlist,
@@ -27,6 +30,7 @@ import {
 } from './lib/memberService';
 import {
   CartItem,
+  OrderItemRecord,
   OrderRecord,
   PointsHistoryEntry,
   Product,
@@ -35,12 +39,29 @@ import {
   UserProfile,
 } from './types';
 
-function readInitialCart(): CartItem[] {
+const GUEST_CART_KEY = 'mung-shop-cart:guest';
+const getMemberCartKey = (userId: string) => `mung-shop-cart:${userId}`;
+
+function readCartFromStorage(storage: Storage, key: string): CartItem[] {
   try {
-    const raw = sessionStorage.getItem('mung-shop-cart');
-    return raw ? (JSON.parse(raw) as CartItem[]) : [];
+    const raw = storage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as CartItem[]) : [];
   } catch {
     return [];
+  }
+}
+
+function writeCartToStorage(storage: Storage, key: string, items: CartItem[]): void {
+  try {
+    if (items.length === 0) {
+      storage.removeItem(key);
+    } else {
+      storage.setItem(key, JSON.stringify(items));
+    }
+  } catch {
+    // ignore storage quota errors
   }
 }
 
@@ -73,12 +94,14 @@ function ProductCard({
   product,
   isLiked,
   onToggleLike,
+  onOrderProduct,
   onAddToCart,
   onOpenProduct,
 }: {
   product: Product;
   isLiked: boolean;
   onToggleLike: (id: number) => void;
+  onOrderProduct: (product: Product) => void;
   onAddToCart: (product: Product) => void;
   onOpenProduct: (id: number) => void;
 }) {
@@ -128,7 +151,7 @@ function ProductCard({
           </p>
         </div>
 
-        <div className="pt-3 border-t border-[#F0ECE6] flex items-center justify-between gap-3">
+        <div className="pt-3 border-t border-[#F0ECE6] space-y-3">
           <div className="flex items-baseline gap-2 tabular-nums">
             <strong className="text-[15px] font-semibold text-[#1C1B19]">
               {product.price.toLocaleString()}원
@@ -137,16 +160,28 @@ function ProductCard({
               <del className="text-xs text-[#9B948B]">{product.oldPrice.toLocaleString()}원</del>
             )}
           </div>
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onAddToCart(product);
-            }}
-            className="px-3.5 py-2 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            장바구니 담기
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onOrderProduct(product);
+              }}
+              className="py-2 bg-[#9A4329] text-white text-xs font-medium hover:bg-[#823620] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              주문
+            </button>
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onAddToCart(product);
+              }}
+              className="py-2 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              장바구니 담기
+            </button>
+          </div>
         </div>
       </div>
     </article>
@@ -162,10 +197,16 @@ export default function App() {
   const [contact, setContact] = useState<UserPrivateContact | null>(null);
   const [pointsHistory, setPointsHistory] = useState<PointsHistoryEntry[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [ordersTotalCount, setOrdersTotalCount] = useState(0);
+  const [demoMode, setDemoMode] = useState(false);
+  const [demoOrderItemsMap, setDemoOrderItemsMap] = useState<Record<string, OrderItemRecord[]>>({});
   const [guestLikes, setGuestLikes] = useState<number[]>([]);
   const [memberLikes, setMemberLikes] = useState<number[]>([]);
 
-  const [cartItems, setCartItems] = useState<CartItem[]>(readInitialCart);
+  const [cartItems, setCartItems] = useState<CartItem[]>(() =>
+    readCartFromStorage(sessionStorage, GUEST_CART_KEY),
+  );
+  const prevCartUserIdRef = useRef<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [filter, setFilter] = useState<'전체' | '사료' | '간식'>('전체');
   const [query, setQuery] = useState('');
@@ -174,6 +215,8 @@ export default function App() {
   const [benefitOpen, setBenefitOpen] = useState(false);
   const [memberModalOpen, setMemberModalOpen] = useState(false);
   const [shippingOpen, setShippingOpen] = useState(false);
+  const [directOrderItem, setDirectOrderItem] = useState<CartItem | null>(null);
+  const [selectedGuideId, setSelectedGuideId] = useState<string>(careGuides[0].id);
   const [orderSubmitting, setOrderSubmitting] = useState(false);
   const [orderReceipt, setOrderReceipt] = useState<{
     orderNumber: string;
@@ -203,6 +246,7 @@ export default function App() {
   }, []);
 
   const refreshMemberData = useCallback(async (userArg?: User | null) => {
+    if (demoMode && userArg === undefined) return;
     let user = userArg;
     if (user === undefined) {
       const { data } = await supabase.auth.getSession();
@@ -216,6 +260,7 @@ export default function App() {
       setContact(null);
       setPointsHistory([]);
       setOrders([]);
+      setOrdersTotalCount(0);
       setMemberLikes([]);
       return;
     }
@@ -231,6 +276,7 @@ export default function App() {
         setContact(null);
         setPointsHistory([]);
         setOrders([]);
+        setOrdersTotalCount(0);
         setMemberLikes([]);
         return;
       }
@@ -241,6 +287,7 @@ export default function App() {
       setContact(snapshot.contact);
       setPointsHistory(snapshot.pointsHistory);
       setOrders(snapshot.orders);
+      setOrdersTotalCount(snapshot.ordersTotalCount);
       setMemberLikes(snapshot.wishlistIds);
     } catch (error) {
       console.error(error);
@@ -253,28 +300,30 @@ export default function App() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!active) return;
+      if (!active || demoMode) return;
       const user = session?.user ?? null;
       setAuthUser(user);
       setAuthReady(true);
       void refreshMemberData(user);
     });
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      const user = data.session?.user ?? null;
-      setAuthUser(user);
-      setAuthReady(true);
-      if (user) {
-        void refreshMemberData(user);
-      }
-    });
+    if (!demoMode) {
+      supabase.auth.getSession().then(({ data }) => {
+        if (!active) return;
+        const user = data.session?.user ?? null;
+        setAuthUser(user);
+        setAuthReady(true);
+        if (user) {
+          void refreshMemberData(user);
+        }
+      });
+    }
 
     return () => {
       active = false;
       subscription.unsubscribe();
     };
-  }, [refreshMemberData]);
+  }, [refreshMemberData, demoMode]);
 
   useEffect(() => {
     if (profile || contact) {
@@ -288,6 +337,21 @@ export default function App() {
       }));
     }
   }, [profile, contact]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    const nextUserId = authUser?.id ?? null;
+    const prevUserId = prevCartUserIdRef.current;
+    if (nextUserId === prevUserId) return;
+    prevCartUserIdRef.current = nextUserId;
+
+    if (nextUserId) {
+      setCartItems(readCartFromStorage(localStorage, getMemberCartKey(nextUserId)));
+    } else {
+      sessionStorage.removeItem(GUEST_CART_KEY);
+      setCartItems([]);
+    }
+  }, [authReady, authUser]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -322,7 +386,11 @@ export default function App() {
 
   const persistCart = (next: CartItem[]) => {
     setCartItems(next);
-    sessionStorage.setItem('mung-shop-cart', JSON.stringify(next));
+    if (authUser?.id) {
+      writeCartToStorage(localStorage, getMemberCartKey(authUser.id), next);
+    } else {
+      writeCartToStorage(sessionStorage, GUEST_CART_KEY, next);
+    }
   };
 
   const addToCart = (product: Product) => {
@@ -333,7 +401,35 @@ export default function App() {
         )
       : [...cartItems, { ...product, quantity: 1 }];
     persistCart(next);
-    showToast(`${product.name}을(를) 장바구니에 담았습니다.`);
+    showToast(`${product.name} 1개를 장바구니에 담았습니다.`);
+  };
+
+  const handleOrderProduct = (product: Product) => {
+    setCartOpen(false);
+    if (!authUser) {
+      navigate('/login');
+      return;
+    }
+    if (!schemaReady || !profile) {
+      setMemberModalOpen(true);
+      return;
+    }
+    setDirectOrderItem({ ...product, quantity: 1 });
+    setPointsToUse(0);
+    setOrderReceipt(null);
+    setOrderError('');
+    setShippingOpen(true);
+  };
+
+  const handleChangeOrderItemQuantity = (id: number, delta: number) => {
+    if (directOrderItem && directOrderItem.id === id) {
+      setDirectOrderItem({
+        ...directOrderItem,
+        quantity: Math.min(99, Math.max(1, directOrderItem.quantity + delta)),
+      });
+      return;
+    }
+    changeCartQuantity(id, delta);
   };
 
   const changeCartQuantity = (id: number, delta: number) => {
@@ -349,7 +445,7 @@ export default function App() {
 
   const toggleLike = async (productId: number) => {
     const currentlyLiked = likedIds.includes(productId);
-    if (isAuthenticatedMember && authUser) {
+    if (isAuthenticatedMember && authUser && !demoMode) {
       setMemberLikes((prev) =>
         currentlyLiked ? prev.filter((id) => id !== productId) : [...prev, productId],
       );
@@ -361,6 +457,10 @@ export default function App() {
         );
         console.error(error);
       }
+    } else if (demoMode) {
+      setMemberLikes((prev) =>
+        currentlyLiked ? prev.filter((id) => id !== productId) : [...prev, productId],
+      );
     } else {
       setGuestLikes((prev) =>
         currentlyLiked ? prev.filter((id) => id !== productId) : [...prev, productId],
@@ -390,27 +490,134 @@ export default function App() {
       setMemberModalOpen(true);
       return;
     }
+    setDirectOrderItem(null);
     setOrderReceipt(null);
     setOrderError('');
     setShippingOpen(true);
   };
+
+  const activeOrderItems = directOrderItem ? [directOrderItem] : cartItems;
 
   const handleSubmitOrder = async () => {
     if (!authUser || !profile) {
       setOrderError('로그인 후 주문을 진행해 주세요.');
       return;
     }
+    if (activeOrderItems.length === 0) {
+      setOrderError('주문할 상품이 없습니다.');
+      return;
+    }
+    const isDirectOrder = Boolean(directOrderItem);
     setOrderSubmitting(true);
     setOrderError('');
+    if (demoMode) {
+      const subtotal = activeOrderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+      const safePointsUsed = Math.min(Math.max(0, Math.floor(pointsToUse)), profile.points, Math.floor(subtotal / 10));
+      const discountWon = safePointsUsed * 10;
+      const totalAmount = Math.max(0, subtotal - discountWon);
+      const pointsEarned = Math.floor((totalAmount * 0.05) / 10);
+      const orderId = `demo-order-${Date.now()}`;
+      const orderNumber = `MD-DEMO-${String(Math.floor(1000 + Math.random() * 9000))}`;
+      const now = Date.now();
+      const newOrder: OrderRecord = {
+        id: orderId,
+        uid: authUser.id,
+        orderNumber,
+        itemsSummary:
+          activeOrderItems.length === 1
+            ? `${activeOrderItems[0].name} × ${activeOrderItems[0].quantity}`
+            : `${activeOrderItems[0].name} 외 ${activeOrderItems.length - 1}건`,
+        itemCount: activeOrderItems.reduce((sum, item) => sum + item.quantity, 0),
+        subtotal,
+        pointsUsed: safePointsUsed,
+        pointsEarned,
+        discountWon,
+        totalAmount,
+        status: 'confirmed',
+        trackingNumber: '',
+        recipientName: shippingForm.recipientName.trim(),
+        phone: shippingForm.phone.trim(),
+        postcode: shippingForm.postcode.trim(),
+        address: shippingForm.address.trim(),
+        addressDetail: shippingForm.addressDetail.trim(),
+        deliveryRequest: shippingForm.request.trim(),
+        createdAtMs: now,
+        updatedAtMs: now,
+      };
+      setOrders((prev) => [newOrder, ...prev]);
+      setOrdersTotalCount((prev) => prev + 1);
+      setDemoOrderItemsMap((prev) => ({
+        ...prev,
+        [orderId]: activeOrderItems.map((item, idx) => ({
+          id: `${orderId}-item-${idx + 1}`,
+          uid: authUser.id,
+          orderId,
+          productId: item.id,
+          name: item.name,
+          option: item.option,
+          price: item.price,
+          quantity: item.quantity,
+        })),
+      }));
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              points: Math.max(0, prev.points - safePointsUsed + pointsEarned),
+              totalSpent: prev.totalSpent + totalAmount,
+              updatedAtMs: now,
+            }
+          : prev,
+      );
+      setPointsHistory((prev) => {
+        const nextEntries: PointsHistoryEntry[] = [];
+        if (pointsEarned > 0) {
+          nextEntries.push({
+            id: `demo-pt-earn-${now}`,
+            uid: authUser.id,
+            label: `주문 ${orderNumber} 결제 적립`,
+            amount: pointsEarned,
+            type: 'order_earn',
+            orderId,
+            createdAtMs: now,
+          });
+        }
+        if (safePointsUsed > 0) {
+          nextEntries.push({
+            id: `demo-pt-redeem-${now}`,
+            uid: authUser.id,
+            label: `주문 ${orderNumber} 포인트 사용`,
+            amount: -safePointsUsed,
+            type: 'order_redeem',
+            orderId,
+            createdAtMs: now,
+          });
+        }
+        return [...nextEntries, ...prev];
+      });
+      setOrderReceipt({ orderNumber, pointsEarned, totalAmount });
+      setPointsToUse(0);
+      if (isDirectOrder) {
+        setDirectOrderItem(null);
+      } else {
+        persistCart([]);
+      }
+      setOrderSubmitting(false);
+      return;
+    }
     try {
       const receipt = await placeOrderAtomic({
-        cartItems,
+        cartItems: activeOrderItems,
         shippingForm,
         pointsToUse,
       });
       setOrderReceipt(receipt);
       setPointsToUse(0);
-      persistCart([]);
+      if (isDirectOrder) {
+        setDirectOrderItem(null);
+      } else {
+        persistCart([]);
+      }
       await refreshMemberData(authUser);
     } catch (error) {
       setOrderError(error instanceof Error ? error.message : '주문 처리 중 오류가 발생했습니다.');
@@ -419,20 +626,60 @@ export default function App() {
     }
   };
 
+  const handleDemoLogin = () => {
+    const demo = createDemoMemberData();
+    setDemoMode(true);
+    setAuthReady(true);
+    setAuthUser(DEMO_USER);
+    setSchemaReady(true);
+    setProfile(demo.profile);
+    setContact(demo.contact);
+    setPointsHistory(demo.pointsHistory);
+    setOrders(demo.orders);
+    setOrdersTotalCount(demo.orders.length);
+    setDemoOrderItemsMap(demo.orderItemsMap);
+    setMemberLikes([]);
+    showToast('임시 계정으로 로그인되었습니다. (UI 확인용)');
+    navigate('/');
+  };
+
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    if (!demoMode) {
+      await supabase.auth.signOut();
+    }
+    setDemoMode(false);
+    setDemoOrderItemsMap({});
     setAuthUser(null);
     setProfile(null);
     setContact(null);
     setPointsHistory([]);
     setOrders([]);
+    setOrdersTotalCount(0);
     setMemberLikes([]);
     setSchemaReady(true);
+    sessionStorage.removeItem('mung-shop-cart');
+    sessionStorage.removeItem(GUEST_CART_KEY);
+    setCartItems([]);
+    setDirectOrderItem(null);
+    setPointsToUse(0);
     setMemberModalOpen(false);
     setCartOpen(false);
-    setPointsToUse(0);
     navigate('/');
   };
+
+  const handleLoadMoreOrders = useCallback(
+    async (offset: number, limit = 5) => {
+      if (!authUser || demoMode) return;
+      const more = await fetchOrdersPage(authUser.id, offset, limit);
+      if (more.length === 0) return;
+      setOrders((prev) => {
+        const existingIds = new Set(prev.map((order) => order.id));
+        const uniqueNext = more.filter((order) => !existingIds.has(order.id));
+        return [...prev, ...uniqueNext];
+      });
+    },
+    [authUser, demoMode],
+  );
 
   if (pathname === '/login' || pathname === '/signup') {
     return (
@@ -441,6 +688,7 @@ export default function App() {
         currentUser={authUser}
         onNavigate={navigate}
         onRefreshMember={() => refreshMemberData()}
+        onDemoLogin={handleDemoLogin}
       />
     );
   }
@@ -521,8 +769,10 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => navigate('/#customer-center')}
-              className="hover:text-[#1C1B19] whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => navigate('/support')}
+              className={`hover:text-[#1C1B19] whitespace-nowrap shrink-0 cursor-pointer ${
+                pathname === '/support' ? 'text-[#1C1B19] underline underline-offset-8' : ''
+              }`}
             >
               고객센터
             </button>
@@ -601,7 +851,7 @@ export default function App() {
               { label: '스토어', path: '/shop' },
               { label: '멤버십 혜택', path: '/benefit' },
               { label: '케어 가이드', path: '/guide' },
-              { label: '고객센터', path: '/#customer-center' },
+              { label: '고객센터', path: '/support' },
             ].map((navItem) => (
               <button
                 key={navItem.path}
@@ -677,7 +927,7 @@ export default function App() {
                         type="button"
                         onClick={() => toggleLike(product.id)}
                         aria-label="찜하기"
-                        className="w-12 h-12 border border-[#D4CCC0] flex items-center justify-center hover:bg-[#FAF9F6] cursor-pointer"
+                        className="w-12 h-12 border border-[#D4CCC0] flex items-center justify-center hover:bg-[#FAF9F6] shrink-0 cursor-pointer"
                       >
                         <Heart
                           className={`w-4 h-4 ${
@@ -687,11 +937,15 @@ export default function App() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          addToCart(product);
-                          setCartOpen(true);
-                        }}
+                        onClick={() => handleOrderProduct(product)}
                         className="flex-1 h-12 bg-[#9A4329] text-white text-sm font-medium hover:bg-[#823620] transition-colors cursor-pointer"
+                      >
+                        주문
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => addToCart(product)}
+                        className="flex-1 h-12 bg-[#1C1B19] text-white text-sm font-medium hover:bg-[#33312E] transition-colors cursor-pointer"
                       >
                         장바구니 담기
                       </button>
@@ -758,6 +1012,7 @@ export default function App() {
                         product={product}
                         isLiked={likedIds.includes(product.id)}
                         onToggleLike={toggleLike}
+                        onOrderProduct={handleOrderProduct}
                         onAddToCart={addToCart}
                         onOpenProduct={(id) => navigate(`/product/${id}`)}
                       />
@@ -800,6 +1055,7 @@ export default function App() {
                     product={product}
                     isLiked={likedIds.includes(product.id)}
                     onToggleLike={toggleLike}
+                    onOrderProduct={handleOrderProduct}
                     onAddToCart={addToCart}
                     onOpenProduct={(id) => navigate(`/product/${id}`)}
                   />
@@ -808,55 +1064,124 @@ export default function App() {
             </div>
           </section>
         ) : pathname === '/guide' ? (
-          <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 space-y-10">
-            <div className="border-b border-[#EAE4DB] pb-6">
-              <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Care Journal</p>
-              <h1 className="text-3xl font-medium mt-1" style={{ fontFamily: 'var(--font-display)' }}>
-                반려견 케어 가이드
-              </h1>
-              <p className="text-sm text-[#57524C] mt-2">
-                건강한 영양 급여부터 계절별 산책 팁까지, 매일 실천할 수 있는 반려 생활 가이드입니다.
-              </p>
-            </div>
+          (() => {
+            const activeGuide =
+              careGuides.find((guide) => guide.id === selectedGuideId) ?? careGuides[0];
+            const otherGuides = careGuides.filter((guide) => guide.id !== activeGuide.id);
 
-            <div className="grid lg:grid-cols-12 gap-8 items-start">
-              {careGuides
-                .filter((g) => g.featured)
-                .map((guide) => (
-                  <article key={guide.id} className="lg:col-span-6 bg-white border border-[#EAE4DB]">
-                    <div className="aspect-[16/9] bg-[#F4F1EA] overflow-hidden">
-                      <ProductImage src={guide.image} alt={guide.title} className="w-full h-full object-cover" />
-                    </div>
-                    <div className="p-6 space-y-2.5">
-                      <p className="text-xs text-[#756F67] tabular-nums">
-                        {guide.tag} · {guide.date}
+            return (
+              <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 space-y-10">
+                <div className="border-b border-[#EAE4DB] pb-6">
+                  <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Care Journal</p>
+                  <h1 className="text-3xl font-medium mt-1" style={{ fontFamily: 'var(--font-display)' }}>
+                    반려견 케어 가이드
+                  </h1>
+                  <p className="text-sm text-[#57524C] mt-2">
+                    건강한 영양 급여부터 계절별 산책 팁까지, 오른쪽 카드를 선택하면 왼쪽에서 자세한 가이드를 확인할 수 있습니다.
+                  </p>
+                </div>
+
+                <div className="grid lg:grid-cols-12 gap-6 items-stretch">
+                  {/* Top-Left: Large Selected Image */}
+                  <div className="lg:col-span-7 lg:h-[460px] aspect-[16/10] lg:aspect-auto bg-[#F4F1EA] border border-[#EAE4DB] overflow-hidden order-1">
+                    <ProductImage
+                      src={activeGuide.image}
+                      alt={activeGuide.title}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+
+                  {/* Top-Right: 4 Separate Cards Matching Left Image Height */}
+                  <div className="lg:col-span-5 lg:h-[460px] grid grid-rows-4 gap-3 order-3 lg:order-2">
+                    {otherGuides.map((guide) => (
+                      <button
+                        key={guide.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedGuideId(guide.id);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="w-full h-full min-h-[96px] text-left bg-white border border-[#EAE4DB] p-2.5 flex gap-3.5 items-center hover:border-[#9A4329] transition-colors cursor-pointer group overflow-hidden"
+                      >
+                        <div className="w-24 sm:w-28 h-full bg-[#F4F1EA] shrink-0 overflow-hidden">
+                          <ProductImage
+                            src={guide.image}
+                            alt={guide.title}
+                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1 flex flex-col justify-center gap-1 pr-1">
+                          <p className="text-[11px] text-[#756F67] tabular-nums truncate">
+                            {guide.tag} · {guide.date}
+                          </p>
+                          <h3 className="text-sm font-semibold text-[#1C1B19] leading-snug truncate group-hover:text-[#9A4329] transition-colors">
+                            {guide.title}
+                          </h3>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#9A4329]">
+                            자세히 보기 <ArrowRight className="w-3 h-3" />
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Bottom: Full-Width Detailed Guide Content Spanning Both Columns */}
+                  <article
+                    key={activeGuide.id}
+                    className="lg:col-span-12 bg-white border border-[#EAE4DB] p-6 sm:p-8 lg:p-10 space-y-6 order-2 lg:order-3"
+                  >
+                    <div className="space-y-2 border-b border-[#F0ECE6] pb-5">
+                      <p className="text-xs text-[#9A4329] font-medium tabular-nums">
+                        {activeGuide.tag} · {activeGuide.date}
                       </p>
-                      <h2 className="text-xl font-semibold">{guide.title}</h2>
-                      <p className="text-sm text-[#57524C] leading-relaxed">{guide.summary}</p>
+                      <h2
+                        className="text-2xl sm:text-3xl font-medium leading-snug text-[#1C1B19]"
+                        style={{ fontFamily: 'var(--font-display)' }}
+                      >
+                        {activeGuide.title}
+                      </h2>
+                      <p className="text-sm sm:text-base font-medium text-[#3F3B36] leading-relaxed">
+                        {activeGuide.summary}
+                      </p>
+                    </div>
+
+                    <div className="grid lg:grid-cols-12 gap-8 items-start">
+                      <div className="lg:col-span-7 space-y-4 text-sm text-[#57524C] leading-7">
+                        {activeGuide.details.map((paragraph, idx) => (
+                          <p key={idx}>{paragraph}</p>
+                        ))}
+                      </div>
+
+                      <div className="lg:col-span-5 space-y-4">
+                        <div className="bg-[#FAF9F6] border border-[#EAE4DB] p-5 space-y-3">
+                          <h3 className="text-xs font-semibold tracking-[0.06em] uppercase text-[#1C1B19]">
+                            핵심 체크포인트
+                          </h3>
+                          <ul className="space-y-2.5 text-sm text-[#3F3B36]">
+                            {activeGuide.checklist.map((point, idx) => (
+                              <li key={idx} className="flex items-start gap-2.5 leading-relaxed">
+                                <span className="text-xs font-semibold text-[#9A4329] tabular-nums mt-0.5 shrink-0">
+                                  0{idx + 1}
+                                </span>
+                                <span>{point}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <div className="border-l-2 border-[#9A4329] pl-4 py-1">
+                          <p className="text-xs font-semibold text-[#9A4329] mb-1">오늘의 실천 팁</p>
+                          <p className="text-sm text-[#3F3B36] leading-relaxed">{activeGuide.tip}</p>
+                        </div>
+                      </div>
                     </div>
                   </article>
-                ))}
-
-              <div className="lg:col-span-6 divide-y divide-[#EAE4DB] border border-[#EAE4DB] bg-white">
-                {careGuides
-                  .filter((g) => !g.featured)
-                  .map((guide) => (
-                    <article key={guide.id} className="p-5 flex gap-4 items-center">
-                      <div className="w-24 h-20 bg-[#F4F1EA] shrink-0 overflow-hidden">
-                        <ProductImage src={guide.image} alt={guide.title} className="w-full h-full object-cover" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs text-[#756F67] tabular-nums">
-                          {guide.tag} · {guide.date}
-                        </p>
-                        <h3 className="text-base font-semibold mt-0.5">{guide.title}</h3>
-                        <p className="text-xs text-[#57524C] mt-1 leading-relaxed">{guide.summary}</p>
-                      </div>
-                    </article>
-                  ))}
-              </div>
-            </div>
-          </section>
+                </div>
+              </section>
+            );
+          })()
+        ) : pathname === '/support' ? (
+          <SupportPage memberName={profile?.displayName} />
         ) : (
           <>
             {/* 1. Storefront Hero */}
@@ -940,6 +1265,7 @@ export default function App() {
                     product={product}
                     isLiked={likedIds.includes(product.id)}
                     onToggleLike={toggleLike}
+                    onOrderProduct={handleOrderProduct}
                     onAddToCart={addToCart}
                     onOpenProduct={(id) => navigate(`/product/${id}`)}
                   />
@@ -1110,13 +1436,32 @@ export default function App() {
         contact={contact}
         pointsHistory={pointsHistory}
         orders={orders}
+        ordersTotalCount={ordersTotalCount}
         schemaReady={schemaReady}
         onRefreshMember={() => refreshMemberData()}
+        onLoadMoreOrders={handleLoadMoreOrders}
+        onFetchOrderItems={
+          demoMode ? async (orderId) => demoOrderItemsMap[orderId] || [] : undefined
+        }
         onUpdateName={async (newName) => {
+          if (demoMode) {
+            const trimmed = newName.trim().slice(0, 60);
+            if (!trimmed) throw new Error('이름을 1자 이상 입력해 주세요.');
+            setProfile((prev) => (prev ? { ...prev, displayName: trimmed } : prev));
+            return;
+          }
           await updateMemberDisplayName(newName);
           await refreshMemberData(authUser);
         }}
         onCancelOrder={async (orderId) => {
+          if (demoMode) {
+            setOrders((prev) =>
+              prev.map((order) =>
+                order.id === orderId ? { ...order, status: 'cancelled' } : order,
+              ),
+            );
+            return;
+          }
           await cancelMemberOrder(orderId);
           await refreshMemberData(authUser);
         }}
@@ -1129,11 +1474,17 @@ export default function App() {
         submitting={orderSubmitting}
         orderReceipt={orderReceipt}
         orderError={orderError}
+        orderItems={activeOrderItems}
+        profile={profile}
+        pointsToUse={pointsToUse}
+        setPointsToUse={setPointsToUse}
+        onChangeOrderItemQuantity={handleChangeOrderItemQuantity}
         shippingForm={shippingForm}
         setShippingForm={setShippingForm}
         onSubmitOrder={handleSubmitOrder}
         onClose={() => {
           setShippingOpen(false);
+          setDirectOrderItem(null);
           setOrderReceipt(null);
           setOrderError('');
         }}

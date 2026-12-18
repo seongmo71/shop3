@@ -119,8 +119,11 @@ export function MemberModal({
   contact,
   pointsHistory,
   orders,
+  ordersTotalCount,
   schemaReady,
   onRefreshMember,
+  onLoadMoreOrders,
+  onFetchOrderItems,
   onUpdateName,
   onCancelOrder,
   onLogout,
@@ -133,13 +136,17 @@ export function MemberModal({
   contact: UserPrivateContact | null;
   pointsHistory: PointsHistoryEntry[];
   orders: OrderRecord[];
+  ordersTotalCount?: number;
   schemaReady: boolean;
   onRefreshMember: () => Promise<void>;
+  onLoadMoreOrders?: (offset: number, limit?: number) => Promise<void>;
+  onFetchOrderItems?: (orderId: string) => Promise<OrderItemRecord[]>;
   onUpdateName: (name: string) => Promise<void>;
   onCancelOrder: (orderId: string) => Promise<void>;
   onLogout: () => Promise<void>;
   onGoLogin: () => void;
 }) {
+  const ORDER_PAGE_SIZE = 5;
   const [tab, setTab] = useState<'points' | 'orders' | 'account'>('points');
   const [nameInput, setNameInput] = useState('');
   const [savingName, setSavingName] = useState(false);
@@ -148,6 +155,8 @@ export function MemberModal({
   const [orderItemsMap, setOrderItemsMap] = useState<Record<string, OrderItemRecord[]>>({});
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [recheckingSchema, setRecheckingSchema] = useState(false);
+  const [visibleOrderCount, setVisibleOrderCount] = useState(ORDER_PAGE_SIZE);
+  const [loadingMoreOrders, setLoadingMoreOrders] = useState(false);
 
   useEffect(() => {
     if (profile) {
@@ -155,7 +164,36 @@ export function MemberModal({
     }
   }, [profile]);
 
+  useEffect(() => {
+    if (open) {
+      setVisibleOrderCount(ORDER_PAGE_SIZE);
+      setExpandedOrderId(null);
+    }
+  }, [open, authUser?.id]);
+
   if (!open) return null;
+
+  const isMemberReady = Boolean(authUser && schemaReady && profile);
+  const totalOrderCount = Math.max(orders.length, ordersTotalCount ?? orders.length);
+  const visibleOrders = orders.slice(0, visibleOrderCount);
+  const remainingOrderCount = Math.max(0, totalOrderCount - visibleOrders.length);
+
+  const handleLoadMoreOrders = async () => {
+    const nextCount = visibleOrderCount + ORDER_PAGE_SIZE;
+    if (nextCount > orders.length && orders.length < totalOrderCount && onLoadMoreOrders) {
+      setLoadingMoreOrders(true);
+      try {
+        await onLoadMoreOrders(orders.length, ORDER_PAGE_SIZE);
+        setVisibleOrderCount(nextCount);
+      } catch (error) {
+        console.error(error);
+      } finally {
+        setLoadingMoreOrders(false);
+      }
+      return;
+    }
+    setVisibleOrderCount(nextCount);
+  };
 
   const handleToggleOrderItems = async (orderId: string) => {
     if (expandedOrderId === orderId) {
@@ -164,7 +202,9 @@ export function MemberModal({
     }
     setExpandedOrderId(orderId);
     if (authUser && !orderItemsMap[orderId]) {
-      const items = await fetchOrderItems(orderId);
+      const items = onFetchOrderItems
+        ? await onFetchOrderItems(orderId)
+        : await fetchOrderItems(orderId);
       setOrderItemsMap((prev) => ({ ...prev, [orderId]: items }));
     }
   };
@@ -186,8 +226,12 @@ export function MemberModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="member-modal-title">
       <button type="button" onClick={onClose} aria-label="회원 창 닫기" className="fixed inset-0 bg-black/45 cursor-pointer" />
-      <div className="relative z-10 w-full max-w-xl bg-white border border-[#E5DFD5] p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#EAE4DB]">
+      <div
+        className={`relative z-10 w-full max-w-xl bg-white border border-[#E5DFD5] p-6 sm:p-8 flex flex-col ${
+          isMemberReady ? 'h-[620px] max-h-[88vh] overflow-hidden' : 'max-h-[90vh] overflow-y-auto'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#EAE4DB] shrink-0">
           <div>
             <h2 id="member-modal-title" className="text-lg font-semibold text-[#1C1B19]">
               {profile
@@ -270,12 +314,12 @@ export function MemberModal({
           </div>
         ) : (
           <>
-            {/* Tab Navigation */}
-            <div className="border-b border-[#EAE4DB]">
+            {/* Pinned Tab Navigation */}
+            <div className="flex items-center border-b border-[#EAE4DB] shrink-0 overflow-x-auto">
               {(
                 [
                   { id: 'points', label: '적립금 내역' },
-                  { id: 'orders', label: `주문 내역 (${orders.length})` },
+                  { id: 'orders', label: `주문 내역 (${totalOrderCount})` },
                   { id: 'account', label: '회원 정보' },
                 ] as const
               ).map((item) => (
@@ -283,15 +327,24 @@ export function MemberModal({
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`py-2.5 px-4 text-xs sm:text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+                  className={`py-2.5 px-2.5 sm:px-4 text-xs sm:text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     tab === item.id ? 'border-[#1C1B19] text-[#1C1B19]' : 'border-transparent text-[#756F67] hover:text-[#1C1B19]'
                   }`}
                 >
                   {item.label}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={onLogout}
+                className="ml-auto py-2.5 px-2.5 sm:px-4 text-xs sm:text-sm font-medium border-b-2 border-transparent text-[#9A4329] hover:text-[#732F1C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                로그아웃
+              </button>
             </div>
 
+            {/* Scrollable Tab Body (Fixed height across all tabs) */}
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1">
             {/* Points Tab */}
             {tab === 'points' && (
               <div className="py-4 space-y-4">
@@ -335,8 +388,15 @@ export function MemberModal({
                 {orders.length === 0 ? (
                   <p className="text-xs text-[#57524C]/60 text-center py-8">아직 주문 내역이 없습니다.</p>
                 ) : (
-                  <ul className="space-y-3">
-                    {orders.map((order) => {
+                  <>
+                    <div className="flex items-center justify-between text-xs text-[#756F67] tabular-nums">
+                      <span>최신순으로 {ORDER_PAGE_SIZE}건씩 표시</span>
+                      <span>
+                        {visibleOrders.length} / {totalOrderCount}건
+                      </span>
+                    </div>
+                    <ul className="space-y-3">
+                    {visibleOrders.map((order) => {
                       const isExpanded = expandedOrderId === order.id;
                       const items = orderItemsMap[order.id] || [];
                       return (
@@ -438,7 +498,20 @@ export function MemberModal({
                         </li>
                       );
                     })}
-                  </ul>
+                    </ul>
+                    {remainingOrderCount > 0 && (
+                      <button
+                        type="button"
+                        disabled={loadingMoreOrders}
+                        onClick={handleLoadMoreOrders}
+                        className="w-full py-2.5 border border-[#D4CCC0] bg-white text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] transition-colors disabled:opacity-50 tabular-nums cursor-pointer"
+                      >
+                        {loadingMoreOrders
+                          ? '불러오는 중...'
+                          : `더 보기 (${Math.min(ORDER_PAGE_SIZE, remainingOrderCount)}건 더 / 남은 ${remainingOrderCount}건)`}
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -495,17 +568,9 @@ export function MemberModal({
                   )}
                 </div>
 
-                <div className="border-t border-[#EAE4DB] pt-4">
-                  <button
-                    type="button"
-                    onClick={onLogout}
-                    className="px-4 py-2 border border-[#D4CCC0] text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
-                  >
-                    로그아웃
-                  </button>
-                </div>
               </div>
             )}
+            </div>
           </>
         )}
       </div>
@@ -705,6 +770,11 @@ export function ShippingModal({
   submitting,
   orderReceipt,
   orderError,
+  orderItems,
+  profile,
+  pointsToUse,
+  setPointsToUse,
+  onChangeOrderItemQuantity,
   shippingForm,
   setShippingForm,
   onSubmitOrder,
@@ -714,6 +784,11 @@ export function ShippingModal({
   submitting: boolean;
   orderReceipt: { orderNumber: string; pointsEarned: number; totalAmount: number } | null;
   orderError: string;
+  orderItems: CartItem[];
+  profile: UserProfile | null;
+  pointsToUse: number;
+  setPointsToUse: (value: number) => void;
+  onChangeOrderItemQuantity: (id: number, delta: number) => void;
   shippingForm: ShippingForm;
   setShippingForm: (next: ShippingForm) => void;
   onSubmitOrder: () => Promise<void>;
@@ -721,47 +796,151 @@ export function ShippingModal({
 }) {
   const [addressGuide, setAddressGuide] = useState('');
   if (!open) return null;
+
+  const orderSubtotal = orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const availablePoints = profile?.points ?? 0;
+  const maxUsablePoints = Math.min(availablePoints, Math.floor(orderSubtotal / WON_PER_POINT));
+  const usedPoints = Math.min(Math.max(0, Number(pointsToUse) || 0), maxUsablePoints);
+  const discountedTotal = Math.max(0, orderSubtotal - usedPoints * WON_PER_POINT);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="shipping-modal-title">
-      <button type="button" onClick={onClose} aria-label="배송 정보 닫기" className="fixed inset-0 bg-black/45 cursor-pointer" />
+      <button type="button" onClick={onClose} aria-label="주문 창 닫기" className="fixed inset-0 bg-black/45 cursor-pointer" />
       <div className="relative z-10 w-full max-w-md bg-white border border-[#E5DFD5] p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
-        <h2 id="shipping-modal-title" className="text-lg font-semibold text-[#1C1B19] mb-4">
-          {orderReceipt ? '주문 완료' : '배송 정보 입력'}
-        </h2>
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <h2 id="shipping-modal-title" className="text-lg font-semibold text-[#1C1B19]">
+            {orderReceipt ? '주문 완료' : '주문 및 배송 정보'}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="닫기"
+            className="p-1.5 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
         {orderReceipt ? (
           <div className="space-y-4">
-            <div className="border border-[#EAE4DB] bg-[#FAF9F6] p-4">
+            <div className="border border-[#EAE4DB] bg-[#FAF9F6] p-4 space-y-1">
               <p className="text-xs text-[#756F67]">Order Confirmed</p>
               <p className="text-sm text-[#1C1B19]">
                 주문번호 <span className="font-medium text-[#1C1B19]">{orderReceipt.orderNumber}</span>
               </p>
-              <p className="text-sm">
+              <p className="text-sm tabular-nums">
                 결제 금액 <span className="font-medium">{orderReceipt.totalAmount.toLocaleString()}원</span> - 주문이 정상 접수되었습니다.
               </p>
               {orderReceipt.pointsEarned > 0 && (
-                <p className="text-xs text-[#2F4B26]">
+                <p className="text-xs text-[#2F4B26] tabular-nums">
                   +{orderReceipt.pointsEarned.toLocaleString()}P 적립 완료
                 </p>
               )}
             </div>
             <button
               type="button"
-              onClick={() => {
-                onClose();
-              }}
-              className="w-full py-2 border border-[#1C1B19] text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
+              onClick={onClose}
+              className="w-full py-2.5 border border-[#1C1B19] text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
             >
               쇼핑 계속하기
             </button>
           </div>
         ) : (
-          <form className="space-y-4" onSubmit={async (e) => {
-            e.preventDefault();
-            await onSubmitOrder();
-          }}>
+          <form
+            className="space-y-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await onSubmitOrder();
+            }}
+          >
             {orderError && (
-              <p className="text-xs text-[#9A4329]">{orderError}</p>
+              <p className="text-xs text-[#9A4329] bg-[#FDF4F2] border border-[#E7C2B8] p-2.5">
+                {orderError}
+              </p>
+            )}
+
+            {orderItems.length > 0 && (
+              <div className="border border-[#EAE4DB] bg-[#FAF9F6] p-3.5 space-y-3">
+                <p className="text-xs font-medium text-[#756F67]">주문 상품 및 수량 선택</p>
+                <div className="space-y-2.5">
+                  {orderItems.map((item) => (
+                    <div key={item.id} className="flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-[#1C1B19] truncate">{item.name}</p>
+                        <p className="text-xs text-[#57524C] tabular-nums">
+                          {item.option} · {item.price.toLocaleString()}원
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 border border-[#D9D2C7] bg-white shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onChangeOrderItemQuantity(item.id, -1)}
+                          aria-label={`${item.name} 수량 감소`}
+                          className="p-1.5 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="w-6 text-center text-xs font-medium tabular-nums">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onChangeOrderItemQuantity(item.id, 1)}
+                          aria-label={`${item.name} 수량 증가`}
+                          className="p-1.5 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {profile && (
+                  <div className="border-t border-[#E5DFD5] pt-2.5 space-y-1.5">
+                    <p className="text-[11px] text-[#756F67]">
+                      포인트 사용 (보유 {availablePoints.toLocaleString()}P · 1P = {WON_PER_POINT}원)
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        max={maxUsablePoints}
+                        value={usedPoints}
+                        disabled={maxUsablePoints === 0}
+                        onChange={(e) =>
+                          setPointsToUse(
+                            Math.min(Math.max(0, Number(e.target.value) || 0), maxUsablePoints),
+                          )
+                        }
+                        aria-label="주문 창 사용 포인트"
+                        className="w-20 px-2 py-1 border border-[#D9D2C7] bg-white text-xs tabular-nums disabled:bg-[#F5F3EE]"
+                      />
+                      <button
+                        type="button"
+                        disabled={maxUsablePoints === 0}
+                        onClick={() => setPointsToUse(maxUsablePoints)}
+                        className="px-2 py-1 text-[11px] border border-[#D9D2C7] bg-white hover:bg-[#FAF9F6] disabled:opacity-45 cursor-pointer"
+                      >
+                        전액 사용
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="border-t border-[#E5DFD5] pt-2.5 space-y-1 text-xs tabular-nums">
+                  {usedPoints > 0 && (
+                    <div className="flex justify-between text-[#9A4329]">
+                      <span>포인트 할인</span>
+                      <span>-{(usedPoints * WON_PER_POINT).toLocaleString()}원</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-sm font-semibold text-[#1C1B19]">
+                    <span>결제 예정 금액</span>
+                    <span>{discountedTotal.toLocaleString()}원</span>
+                  </div>
+                </div>
+              </div>
             )}
 
             <div>
