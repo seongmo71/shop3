@@ -76,7 +76,7 @@ export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
     supabase
       .from('orders')
       .select(
-        'id, user_id, order_number, items_summary, item_count, subtotal, points_used, points_earned, discount_won, total_amount, status, recipient_name, phone, postcode, address, address_detail, delivery_request, created_at, updated_at',
+        'id, user_id, order_number, items_summary, item_count, subtotal, points_used, points_earned, discount_won, total_amount, status, tracking_number, recipient_name, phone, postcode, address, address_detail, delivery_request, created_at, updated_at',
       )
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
@@ -153,6 +153,7 @@ export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
     discountWon: Number(row.discount_won),
     totalAmount: Number(row.total_amount),
     status: row.status as OrderRecord['status'],
+    trackingNumber: String(row.tracking_number ?? ''),
     recipientName: String(row.recipient_name),
     phone: String(row.phone),
     postcode: String(row.postcode ?? ''),

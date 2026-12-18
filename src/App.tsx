@@ -250,14 +250,6 @@ export default function App() {
   useEffect(() => {
     let active = true;
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      const user = data.session?.user ?? null;
-      setAuthUser(user);
-      setAuthReady(true);
-      void refreshMemberData(user);
-    });
-
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -266,6 +258,16 @@ export default function App() {
       setAuthUser(user);
       setAuthReady(true);
       void refreshMemberData(user);
+    });
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      const user = data.session?.user ?? null;
+      setAuthUser(user);
+      setAuthReady(true);
+      if (user) {
+        void refreshMemberData(user);
+      }
     });
 
     return () => {
@@ -554,7 +556,10 @@ export default function App() {
               >
                 <UserIcon className="w-4 h-4 text-[#9A4329]" />
                 <span className="max-w-[96px] truncate">
-                  {authUser.email?.split('@')[0] || '회원'}
+                  {(authUser.user_metadata?.full_name as string | undefined) ||
+                    (authUser.user_metadata?.name as string | undefined) ||
+                    authUser.email?.split('@')[0] ||
+                    '회원'}
                 </span>
                 <span className="text-[#9A4329]">DB 설정</span>
               </button>
@@ -1106,6 +1111,7 @@ export default function App() {
         pointsHistory={pointsHistory}
         orders={orders}
         schemaReady={schemaReady}
+        onRefreshMember={() => refreshMemberData()}
         onUpdateName={async (newName) => {
           await updateMemberDisplayName(newName);
           await refreshMemberData(authUser);

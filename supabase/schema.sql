@@ -150,6 +150,8 @@ begin
     raise exception 'Authentication required';
   end if;
 
+  perform pg_advisory_xact_lock(hashtext(v_uid::text));
+
   if exists (select 1 from public.member_profiles where id = v_uid) then
     return;
   end if;
@@ -169,8 +171,12 @@ begin
   values (v_uid, v_email)
   on conflict (user_id) do nothing;
 
-  insert into public.points_history (user_id, label, amount, type)
-  values (v_uid, '신규 회원 가입 포인트 적립', 3000, 'signup_bonus');
+  if not exists (
+    select 1 from public.points_history where user_id = v_uid and type = 'signup_bonus'
+  ) then
+    insert into public.points_history (user_id, label, amount, type)
+    values (v_uid, '신규 회원 가입 포인트 적립', 3000, 'signup_bonus');
+  end if;
 end;
 $$;
 
@@ -419,3 +425,12 @@ begin
   where id = v_uid;
 end;
 $$;
+
+-- 11. Supabase API 권한 부여
+grant usage on schema public to anon, authenticated;
+grant select on public.member_profiles, public.member_contacts, public.orders, public.order_items, public.points_history, public.wishlist_items to authenticated;
+grant insert, update, delete on public.member_contacts, public.wishlist_items to authenticated;
+grant execute on function public.ensure_member_account(text) to authenticated;
+grant execute on function public.place_order_with_points(jsonb, integer, text, text, text, text, text, text) to authenticated;
+grant execute on function public.cancel_member_order(uuid) to authenticated;
+grant execute on function public.update_member_display_name(text) to authenticated;

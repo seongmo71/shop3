@@ -34,7 +34,10 @@ export interface PointsHistoryEntry {
   createdAtMs: number;
 }
 
-export type OrderStatus = 'confirmed' | 'cancelled';
+
+// 기존: export type OrderStatus = 'confirmed' | 'cancelled';
+export type OrderStatus = 'confirmed' | 'shipped' | 'delivered' | 'cancelled';
+
 
 export interface OrderRecord {
   id: string;
@@ -54,6 +57,7 @@ export interface OrderRecord {
   address: string;
   addressDetail: string;
   deliveryRequest: string;
+  trackingNumber?: string;
   createdAtMs: number;
   updatedAtMs: number;
 }

@@ -108,7 +108,7 @@ export function BenefitModal({
         </div>
       </div>
     </div>
-  )
+  );
 }
 
 export function MemberModal({
@@ -120,6 +120,7 @@ export function MemberModal({
   pointsHistory,
   orders,
   schemaReady,
+  onRefreshMember,
   onUpdateName,
   onCancelOrder,
   onLogout,
@@ -133,6 +134,7 @@ export function MemberModal({
   pointsHistory: PointsHistoryEntry[];
   orders: OrderRecord[];
   schemaReady: boolean;
+  onRefreshMember: () => Promise<void>;
   onUpdateName: (name: string) => Promise<void>;
   onCancelOrder: (orderId: string) => Promise<void>;
   onLogout: () => Promise<void>;
@@ -145,6 +147,7 @@ export function MemberModal({
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [orderItemsMap, setOrderItemsMap] = useState<Record<string, OrderItemRecord[]>>({});
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [recheckingSchema, setRecheckingSchema] = useState(false);
 
   useEffect(() => {
     if (profile) {
@@ -187,12 +190,23 @@ export function MemberModal({
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#EAE4DB]">
           <div>
             <h2 id="member-modal-title" className="text-lg font-semibold text-[#1C1B19]">
-              {profile ? `${profile.displayName}님의 멤버십` : '회원 계정 및 포인트'}
+              {profile
+                ? `${profile.displayName}님의 멤버십`
+                : authUser
+                  ? `${
+                      (authUser.user_metadata?.full_name as string | undefined) ||
+                      (authUser.user_metadata?.name as string | undefined) ||
+                      authUser.email?.split('@')[0] ||
+                      '회원'
+                    }님의 계정`
+                  : '회원 계정 및 포인트'}
             </h2>
             <p className="text-xs text-[#756F67] mt-1">
               {profile
                 ? `${tierMetadata[profile.tier].label} · 1P = ${WON_PER_POINT}원으로 결제 시 사용 가능`
-                : '로그인 후 포인트 적립 및 주문 내역을 확인할 수 있습니다.'}
+                : authUser
+                  ? `${authUser.email} 로그인됨 · Supabase 테이블 생성 후 3,000P가 표시됩니다.`
+                  : '로그인 후 포인트 적립 및 주문 내역을 확인할 수 있습니다.'}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="닫기" className="p-2 text-[#57524C] hover:text-[#1C1B19] cursor-pointer">
@@ -218,15 +232,33 @@ export function MemberModal({
           </div>
         ) : !schemaReady || !profile ? (
           <div className="py-6 space-y-4">
-            <div className="border border-[#E7C2B8] bg-[#FDF4F2] p-4 text-xs text-[#9A4329] leading-relaxed space-y-2">
-              <p className="font-semibold">Supabase SQL 스키마 설정이 필요합니다</p>
-              <p>
-                {authUser.email} 계정으로 인증은 완료되었습니다. 프로젝트 루트의{' '}
-                <code>supabase/schema.sql</code> 내용을 Supabase Dashboard &gt; SQL Editor에서 한 번 실행해
-                테이블과 RLS 정책을 생성해 주세요.
+            <div className="border border-[#E5DFD5] bg-[#FAF9F6] p-4 text-xs text-[#1C1B19] leading-relaxed space-y-2">
+              <p className="font-semibold text-[#9A4329]">Supabase 데이터베이스 테이블 생성이 필요합니다</p>
+              <p className="text-[#57524C]">
+                현재 Supabase 인증 로그인은 완료되었지만, 연결된 Supabase 프로젝트에 회원·포인트·주문 테이블(
+                <code>member_profiles</code> 등)이 아직 생성되지 않았습니다.
+              </p>
+              <p className="text-[#57524C]">
+                Supabase Dashboard &gt; <strong>SQL Editor</strong>에서 <code>supabase/schema.sql</code>을 실행한 뒤 아래
+                버튼을 누르면 이름과 3,000P가 바로 반영됩니다.
               </p>
             </div>
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={recheckingSchema}
+                onClick={async () => {
+                  setRecheckingSchema(true);
+                  try {
+                    await onRefreshMember();
+                  } finally {
+                    setRecheckingSchema(false);
+                  }
+                }}
+                className="px-4 py-2 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] disabled:opacity-50 cursor-pointer"
+              >
+                {recheckingSchema ? '확인 중...' : '연동 다시 확인'}
+              </button>
               <button
                 type="button"
                 onClick={onLogout}
@@ -238,7 +270,8 @@ export function MemberModal({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-3 border-b border-[#EAE4DB] mt-4">
+            {/* Tab Navigation */}
+            <div className="border-b border-[#EAE4DB]">
               {(
                 [
                   { id: 'points', label: '적립금 내역' },
@@ -250,10 +283,8 @@ export function MemberModal({
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`py-2.5 text-xs sm:text-sm font-medium border-b-2 transition-colors cursor-pointer ${
-                    tab === item.id
-                      ? 'border-[#1C1B19] text-[#1C1B19]'
-                      : 'border-transparent text-[#756F67] hover:text-[#1C1B19]'
+                  className={`py-2.5 px-4 text-xs sm:text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+                    tab === item.id ? 'border-[#1C1B19] text-[#1C1B19]' : 'border-transparent text-[#756F67] hover:text-[#1C1B19]'
                   }`}
                 >
                   {item.label}
@@ -261,161 +292,163 @@ export function MemberModal({
               ))}
             </div>
 
+            {/* Points Tab */}
             {tab === 'points' && (
-              <div className="py-5 space-y-5">
-                <div className="bg-[#FAF9F6] border border-[#EAE4DB] p-5 flex items-baseline justify-between">
-                  <div>
-                    <p className="text-xs text-[#756F67]">사용 가능 포인트</p>
-                    <p className="text-3xl font-semibold tabular-nums mt-1">
-                      {profile.points.toLocaleString()}
-                      <span className="text-base font-normal text-[#9A4329] ml-1">P</span>
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xs text-[#756F67]">누적 결제 금액</p>
-                    <p className="text-sm font-medium tabular-nums mt-1">
-                      {profile.totalSpent.toLocaleString()}원
-                    </p>
-                  </div>
-                </div>
-
+              <div className="py-4 space-y-4">
                 <div>
-                  <h3 className="text-xs tracking-[0.1em] uppercase text-[#756F67] mb-3">
-                    최근 적립 및 사용 내역
-                  </h3>
+                  <p className="text-sm text-[#57524C]">사용 가능 포인트</p>
+                  <p className="text-2xl font-semibold tabular-nums text-[#1C1B19]">{profile.points.toLocaleString()}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-[#57524C]">누적 결제 금액</p>
+                  <p className="text-lg font-medium text-[#1C1B19]">{profile.totalSpent.toLocaleString()}원</p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase text-[#756F67] mb-2">최근 적립 및 사용 내역</p>
                   {pointsHistory.length === 0 ? (
-                    <p className="text-sm text-[#756F67] py-4 border border-[#EAE4DB] text-center">
-                      포인트 내역이 없습니다.
-                    </p>
+                    <p className="text-xs text-[#57524C]/60">포인트 내역이 없습니다.</p>
                   ) : (
-                    <div className="divide-y divide-[#EAE4DB] border border-[#EAE4DB]">
+                    <ul className="space-y-2">
                       {pointsHistory.map((entry) => (
-                        <div key={entry.id} className="px-4 py-3 flex items-center justify-between gap-3 text-sm">
-                          <div className="min-w-0">
-                            <p className="font-medium text-[#1C1B19] truncate">{entry.label}</p>
-                            <p className="text-xs text-[#756F67] tabular-nums">{formatDate(entry.createdAtMs)}</p>
-                          </div>
+                        <li key={entry.id} className="flex items-center justify-between text-xs">
+                          <span>{entry.label}</span>
+                          <span>{formatDate(entry.createdAtMs)}</span>
                           <span
                             className={`font-semibold tabular-nums whitespace-nowrap ${
                               entry.amount > 0 ? 'text-[#2F4B26]' : 'text-[#9A4329]'
-                            }`}
+            }`}
                           >
                             {entry.amount > 0 ? '+' : ''}
                             {entry.amount.toLocaleString()}P
                           </span>
-                        </div>
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   )}
                 </div>
               </div>
             )}
 
+            {/* Orders Tab */}
             {tab === 'orders' && (
-              <div className="py-5 space-y-3">
+              <div className="py-4 space-y-4">
                 {orders.length === 0 ? (
-                  <p className="text-sm text-[#756F67] py-8 border border-[#EAE4DB] text-center">
-                    아직 주문 내역이 없습니다.
-                  </p>
+                  <p className="text-xs text-[#57524C]/60 text-center py-8">아직 주문 내역이 없습니다.</p>
                 ) : (
-                  orders.map((order) => {
-                    const isExpanded = expandedOrderId === order.id;
-                    const items = orderItemsMap[order.id] || [];
-                    return (
-                      <div key={order.id} className="border border-[#EAE4DB] p-4 space-y-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="text-xs text-[#756F67] tabular-nums">
-                            <span>{order.orderNumber}</span>
-                            <span className="mx-1.5">·</span>
-                            <span>{formatDate(order.createdAtMs)}</span>
-                          </div>
-                          <span
-                            className={`text-xs font-medium ${
-                              order.status === 'cancelled' ? 'text-[#756F67]' : 'text-[#2F4B26]'
-                            }`}
-                          >
-                            {order.status === 'cancelled' ? '주문 취소됨' : '주문 확정'}
-                          </span>
-                        </div>
+                  <ul className="space-y-3">
+                    {orders.map((order) => {
+                      const isExpanded = expandedOrderId === order.id;
+                      const items = orderItemsMap[order.id] || [];
+                      return (
+                        <li key={order.id} className="border border-[#EAE4DB] bg-[#FAF9F6]">
+                          <div className="p-4">
+                            <div className="flex items-center justify-between">
+                              <div>
+                                <p className="text-sm font-medium">
+                                  주문번호 <span className="text-[#1C1B19]">{order.orderNumber}</span>
+                                </p>
+                                <p className="text-xs text-[#756F67]">{formatDate(order.createdAtMs)}</p>
+                              </div>
+                              <div className="text-right">
+                                <span
+                                  className={`text-xs font-medium ${
+                                    order.status === 'cancelled'
+                                      ? 'text-[#756F67]'
+                                      : order.status === 'shipped'
+                                      ? 'text-[#9A4329]'
+                                      : order.status === 'delivered'
+                                      ? 'text-[#9A4329]'
+                                      : 'text-[#2F4B26]'
+            }`}
+                                >
+                                  {order.status === 'cancelled'
+                                    ? '주문 취소됨'
+                                    : order.status === 'shipped'
+                                    ? '배송중'
+                                    : order.status === 'delivered'
+                                    ? '배송 완료'
+                                    : '주문 확정'}
+                                </span>
+                              </div>
+                            </div>
 
-                        <div className="flex items-start justify-between gap-4">
-                          <div>
-                            <p className="text-sm font-medium text-[#1C1B19]">{order.itemsSummary}</p>
-                            <p className="text-xs text-[#57524C] mt-0.5">
-                              {order.recipientName} · {order.address} {order.addressDetail}
-                            </p>
-                          </div>
-                          <p className="text-sm font-semibold tabular-nums whitespace-nowrap">
-                            {order.totalAmount.toLocaleString()}원
-                          </p>
-                        </div>
+                            <div className="mt-3 text-xs text-[#57524C]">
+                              <p>{order.itemsSummary}</p>
+                              <p>{order.recipientName} · {order.address} {order.addressDetail}</p>
+                              {order.trackingNumber && <p>운송장 번호: {order.trackingNumber}</p>}
+                            </div>
 
-                        <div className="flex items-center justify-between pt-2 border-t border-[#F0ECE6]">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleOrderItems(order.id)}
-                            className="inline-flex items-center gap-1 text-xs text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
-                          >
-                            상세 품목 {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                          </button>
+                            <div className="mt-2 text-right text-sm font-medium">
+                              {order.totalAmount.toLocaleString()}원
+                            </div>
 
-                          {order.status === 'confirmed' && (
                             <button
                               type="button"
-                              disabled={cancellingId === order.id}
-                              onClick={async () => {
-                                setCancellingId(order.id);
-                                try {
-                                  await onCancelOrder(order.id);
-                                } finally {
-                                  setCancellingId(null);
-                                }
-                              }}
-                              className="text-xs text-[#9A4329] hover:underline disabled:opacity-50 cursor-pointer"
+                              onClick={() => handleToggleOrderItems(order.id)}
+                              className="mt-2 inline-flex items-center gap-1 text-xs text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
                             >
-                              {cancellingId === order.id ? '취소 중...' : '주문 취소'}
+                              상세 품목 {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                             </button>
-                          )}
-                        </div>
 
-                        {isExpanded && (
-                          <div className="bg-[#FAF9F6] p-3 text-xs space-y-1.5">
-                            {items.map((item) => (
-                              <div key={item.id} className="flex justify-between tabular-nums">
-                                <span>
-                                  {item.name} ({item.option}) × {item.quantity}
-                                </span>
-                                <span>{(item.price * item.quantity).toLocaleString()}원</span>
-                              </div>
-                            ))}
-                            {order.pointsUsed > 0 && (
-                              <div className="flex justify-between text-[#9A4329] pt-1 border-t border-[#EAE4DB] tabular-nums">
-                                <span>포인트 사용</span>
-                                <span>-{order.discountWon.toLocaleString()}원 ({order.pointsUsed.toLocaleString()}P)</span>
+                            {isExpanded && (
+                              <div className="mt-2 pt-2 border-t border-[#E5DFD5]">
+                                {items.map((item) => (
+                                  <div key={item.id} className="flex justify-between text-xs py-1">
+                                    <span>
+                                      {item.name} ({item.option}) × {item.quantity}
+                                    </span>
+                                    <span className="tabular-nums">
+                                      {(item.price * item.quantity).toLocaleString()}원
+                                    </span>
+                                  </div>
+                                ))}
+                                {order.pointsUsed > 0 && (
+                                  <div className="flex justify-between text-xs py-1 text-[#9A4329]">
+                                    <span>포인트 사용</span>
+                                    <span>-{order.discountWon.toLocaleString()}원 ({order.pointsUsed.toLocaleString()}P)</span>
+                                  </div>
+                                )}
+                                {order.pointsEarned > 0 && (
+                                  <div className="flex justify-between text-xs py-1 text-[#2F4B26]">
+                                    <span>적립 포인트</span>
+                                    <span>+{order.pointsEarned.toLocaleString()}P</span>
+                                  </div>
+                                )}
                               </div>
                             )}
-                            {order.pointsEarned > 0 && (
-                              <div className="flex justify-between text-[#2F4B26] tabular-nums">
-                                <span>적립 포인트</span>
-                                <span>+{order.pointsEarned.toLocaleString()}P</span>
-                              </div>
+
+                            {order.status === 'confirmed' && (
+                              <button
+                                type="button"
+                                disabled={cancellingId === order.id}
+                                onClick={async () => {
+                                  setCancellingId(order.id);
+                                  try {
+                                    await onCancelOrder(order.id);
+                                  } finally {
+                                    setCancellingId(null);
+                                  }
+                                }}
+                                className={`mt-2 text-xs ${cancellingId === order.id ? 'opacity-50' : 'text-[#9A4329] hover:underline'} cursor-pointer`}
+                              >
+                                {cancellingId === order.id ? '취소 중...' : '주문 취소'}
+                              </button>
                             )}
                           </div>
-                        )}
-                      </div>
-                    );
-                  })
+                        </li>
+                      );
+                    })}
+                  </ul>
                 )}
               </div>
             )}
 
+            {/* Account Tab */}
             {tab === 'account' && (
-              <div className="py-5 space-y-5">
-                <form onSubmit={handleSaveName} className="space-y-3">
-                  <label htmlFor="member-display-name" className="block text-xs font-medium text-[#57524C]">
-                    회원 이름
-                  </label>
-                  <div className="flex gap-2">
+              <div className="py-4 space-y-4">
+                <div>
+                  <p className="text-xs uppercase text-[#756F67] mb-1.5">회원 이름</p>
+                  <form onSubmit={handleSaveName} className="flex gap-2 items-start">
                     <input
                       id="member-display-name"
                       type="text"
@@ -427,49 +460,52 @@ export function MemberModal({
                     <button
                       type="submit"
                       disabled={savingName}
-                      className="px-4 py-2 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] disabled:opacity-50 cursor-pointer"
+                      className="px-4 py-2 border border-[#D4CCC0] text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] disabled:opacity-50 cursor-pointer"
                     >
                       {savingName ? '저장 중' : '저장'}
                     </button>
-                  </div>
-                  {nameMsg && <p className="text-xs text-[#2F4B26]">{nameMsg}</p>}
-                </form>
+                  </form>
+                  {nameMsg && <p className="text-xs text-[#9A4329] mt-1">{nameMsg}</p>}
+                </div>
 
-                <div className="border border-[#EAE4DB] p-4 space-y-2 text-xs">
-                  <p className="text-[#756F67] uppercase tracking-[0.1em]">인증 및 저장된 연락처 (비공개)</p>
-                  <div className="flex justify-between">
-                    <span className="text-[#57524C]">로그인 계정</span>
-                    <span className="font-medium">{contact?.email || authUser.email}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#57524C]">인증 세션</span>
-                    <span className="font-medium">Supabase Auth JWT 세션 활성</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#57524C]">연락처</span>
-                    <span>{contact?.phone || '미등록 (첫 주문 시 자동 저장)'}</span>
-                  </div>
-                  <div className="flex justify-between gap-4">
-                    <span className="text-[#57524C] shrink-0">기본 배송지</span>
-                    <span className="text-right">
-                      {contact?.address
-                        ? `${contact.postcode ? `[${contact.postcode}] ` : ''}${contact.address} ${contact.addressDetail}`
-                        : '미등록'}
-                    </span>
-                  </div>
+                <div className="border-t border-[#EAE4DB] pt-4">
+                  <p className="text-xs uppercase text-[#756F67] mb-1.5">인증 및 저장된 연락처 (비공개)</p>
+                  <p className="text-sm text-[#57524C]">로그인 계정: {contact?.email || authUser.email}</p>
+                </div>
+
+                <div>
+                  <p className="text-xs uppercase text-[#756F67] mb-1.5">인증 세션</p>
+                  <p className="text-sm text-[#57524C]">Supabase Auth JWT 세션 활성</p>
+                </div>
+
+                <div>
+                  <p className="text-xs uppercase text-[#756F67] mb-1.5">연락처</p>
+                  <p className="text-sm text-[#57524C]">{contact?.phone || '미등록 (첫 주문 시 자동 저장)'}</p>
+                </div>
+
+                <div>
+                  <p className="text-xs uppercase text-[#756F67] mb-1.5">기본 배송지</p>
+                  {contact?.address ? (
+                    <p className="text-sm text-[#57524C]">
+                      {contact.postcode ? `[${contact.postcode}] ` : ''}
+                      {contact.address} {contact.addressDetail}
+                    </p>
+                  ) : (
+                    <p className="text-sm text-[#57524C]">미등록</p>
+                  )}
+                </div>
+
+                <div className="border-t border-[#EAE4DB] pt-4">
+                  <button
+                    type="button"
+                    onClick={onLogout}
+                    className="px-4 py-2 border border-[#D4CCC0] text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
+                  >
+                    로그아웃
+                  </button>
                 </div>
               </div>
             )}
-
-            <div className="pt-4 border-t border-[#EAE4DB] flex justify-end">
-              <button
-                type="button"
-                onClick={onLogout}
-                className="px-4 py-2 border border-[#D4CCC0] text-xs font-medium text-[#57524C] hover:text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
-              >
-                로그아웃
-              </button>
-            </div>
           </>
         )}
       </div>
@@ -507,19 +543,17 @@ export function CartDrawer({
   onNavigate: (path: string) => void;
 }) {
   if (!open) return null;
-
   const availablePoints = profile?.points ?? 0;
   const maxUsablePoints = Math.min(availablePoints, Math.floor(cartTotal / WON_PER_POINT));
   const usedPoints = Math.min(Math.max(0, Number(pointsToUse) || 0), maxUsablePoints);
   const discountedTotal = Math.max(0, cartTotal - usedPoints * WON_PER_POINT);
-
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="장바구니">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="cart-drawer-title">
       <button type="button" onClick={onClose} aria-label="장바구니 닫기" className="fixed inset-0 bg-black/45 cursor-pointer" />
-      <aside className="relative z-10 w-full max-w-md bg-white h-full flex flex-col border-l border-[#E5DFD5]">
-        <div className="px-6 py-5 border-b border-[#EAE4DB] flex items-center justify-between">
-          <h2 className="text-base font-semibold">
-            장바구니 <span className="text-[#9A4329] tabular-nums ml-1">{cartCount}</span>
+      <div className="relative z-10 w-full max-w-md bg-white border border-[#E5DFD5] p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#EAE4DB]">
+          <h2 id="cart-drawer-title" className="text-lg font-semibold text-[#1C1B19]">
+            장바구니 {cartCount}
           </h2>
           <button type="button" onClick={onClose} aria-label="닫기" className="p-2 text-[#57524C] hover:text-[#1C1B19] cursor-pointer">
             <X className="w-5 h-5" />
@@ -527,8 +561,8 @@ export function CartDrawer({
         </div>
 
         {cartItems.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <p className="text-sm text-[#756F67] mb-5">장바구니에 담긴 상품이 없습니다.</p>
+          <div className="py-8 text-center space-y-4">
+            <p className="text-sm text-[#57524C]">장바구니에 담긴 상품이 없습니다.</p>
             <button
               type="button"
               onClick={() => {
@@ -541,128 +575,127 @@ export function CartDrawer({
             </button>
           </div>
         ) : (
-          <>
-            <div className="flex-1 overflow-y-auto divide-y divide-[#EAE4DB] px-6">
-              {cartItems.map((item) => (
-                <div key={item.id} className="py-5 flex gap-4">
-                  <img
-                    src={item.image}
-                    alt={item.name}
-                    referrerPolicy="no-referrer"
-                    className="w-20 h-20 object-cover bg-[#F4F1EA] shrink-0"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-medium text-[#1C1B19]">{item.name}</h3>
-                        <p className="text-xs text-[#756F67] mt-0.5">{item.option}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onRemoveItem(item.id)}
-                        className="text-xs text-[#756F67] hover:text-[#1C1B19] cursor-pointer"
-                      >
-                        삭제
-                      </button>
-                    </div>
-                    <div className="mt-3 flex items-center justify-between">
-                      <div className="inline-flex items-center border border-[#D9D2C7]">
-                        <button
-                          type="button"
-                          onClick={() => onChangeQuantity(item.id, -1)}
-                          aria-label="수량 감소"
-                          className="p-1.5 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
-                        >
-                          <Minus className="w-3.5 h-3.5" />
-                        </button>
-                        <span className="px-3 text-xs font-medium tabular-nums">{item.quantity}</span>
-                        <button
-                          type="button"
-                          onClick={() => onChangeQuantity(item.id, 1)}
-                          aria-label="수량 증가"
-                          className="p-1.5 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      <strong className="text-sm font-semibold tabular-nums">
-                        {(item.price * item.quantity).toLocaleString()}원
-                      </strong>
-                    </div>
-                  </div>
+          <div className="space-y-3">
+            {cartItems.map((item) => (
+              <div key={item.id} className="flex items-center gap-3 p-3 border border-[#EAE4DB] bg-[#FAF9F6]">
+                <div className="flex-1">
+                  <p className="text-sm font-medium">{item.name}</p>
+                  <p className="text-xs text-[#57524C]">{item.option}</p>
                 </div>
-              ))}
-            </div>
-
-            <div className="border-t border-[#EAE4DB] p-6 bg-[#FAF9F6] space-y-4">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-[#57524C]">상품 합계</span>
-                <strong className="tabular-nums">{cartTotal.toLocaleString()}원</strong>
-              </div>
-
-              <div className="border border-[#EAE4DB] bg-white p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#57524C]">포인트 사용 (1P = {WON_PER_POINT}원)</span>
-                  <span className="font-medium tabular-nums">
-                    {isAuthenticatedMember ? `${availablePoints.toLocaleString()}P 보유` : '로그인 필요'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min="0"
-                    max={maxUsablePoints}
-                    value={usedPoints}
-                    disabled={!isAuthenticatedMember || maxUsablePoints === 0}
-                    onChange={(e) =>
-                      setPointsToUse(Math.min(Math.max(0, Number(e.target.value) || 0), maxUsablePoints))
-                    }
-                    aria-label="사용 포인트"
-                    className="flex-1 px-3 py-1.5 border border-[#D9D2C7] text-sm tabular-nums disabled:bg-[#F5F3EE]"
-                  />
-                  <span className="text-xs text-[#57524C]">P</span>
+                <button
+                  type="button"
+                  onClick={() => onRemoveItem(item.id)}
+                  className="text-xs text-[#75524C] hover:text-[#1C1B19] cursor-pointer"
+                >
+                  삭제
+                </button>
+                <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    disabled={!isAuthenticatedMember || maxUsablePoints === 0}
-                    onClick={() => setPointsToUse(maxUsablePoints)}
-                    className="px-3 py-1.5 border border-[#D9D2C7] text-xs font-medium hover:bg-[#FAF9F6] disabled:opacity-45 cursor-pointer"
+                    onClick={() => onChangeQuantity(item.id, -1)}
+                    aria-label="수량 감소"
+                    className="p-1.5 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
                   >
-                    전액 사용
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <span className="w-6 text-center text-sm tabular-nums">{item.quantity}</span>
+                  <button
+                    type="button"
+                    onClick={() => onChangeQuantity(item.id, 1)}
+                    aria-label="수량 증가"
+                    className="p-1.5 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
                   </button>
                 </div>
-                <div className="flex items-center justify-between text-xs pt-1 border-t border-[#F0ECE6]">
-                  <span className="text-[#9A4329] tabular-nums">
-                    -{(usedPoints * WON_PER_POINT).toLocaleString()}원 할인
-                  </span>
-                  <strong className="text-sm text-[#1C1B19] tabular-nums">
-                    결제 예정 {discountedTotal.toLocaleString()}원
-                  </strong>
+                <div className="tabular-nums font-medium">
+                  {(item.price * item.quantity).toLocaleString()}원
+                </div>
+              </div>
+            ))}
+
+            <div className="border-t border-[#EAE4DB] pt-3 space-y-3">
+              <div className="flex justify-between text-sm">
+                <span>상품 합계</span>
+                <span className="font-medium">{cartTotal.toLocaleString()}원</span>
+              </div>
+
+              <div>
+                <p className="text-xs text-[#756F67] mb-1">포인트 사용 (1P = {WON_PER_POINT}원)</p>
+                <div className="flex items-center gap-2">
+                  {isAuthenticatedMember ? (
+                    <>
+                      <span className="text-xs text-[#57524C]">{availablePoints.toLocaleString()}P 보유</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max={maxUsablePoints}
+                        value={usedPoints}
+                        disabled={maxUsablePoints === 0}
+                        onChange={(e) =>
+                          setPointsToUse(Math.min(Math.max(0, Number(e.target.value) || 0), maxUsablePoints))
+                        }
+                        aria-label="사용 포인트"
+                        className="w-16 px-2 py-1 border border-[#D9D2C7] text-sm tabular-nums disabled:bg-[#F5F3EE]"
+                      />
+                      <button
+                        type="button"
+                        disabled={maxUsablePoints === 0}
+                        onClick={() => setPointsToUse(maxUsablePoints)}
+                        className="px-2 py-1 text-xs border border-[#D9D2C7] hover:bg-[#FAF9F6] disabled:opacity-45 cursor-pointer"
+                      >
+                        전액 사용
+                      </button>
+                    </>
+                  ) : (
+                    <span className="text-xs text-[#57524C]">로그인 필요</span>
+                  )}
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onNavigate('/shop');
-                  }}
-                  className="py-3 border border-[#1C1B19] text-xs font-medium text-[#1C1B19] hover:bg-white cursor-pointer"
-                >
-                  계속 쇼핑하기
-                </button>
-                <button
-                  type="button"
-                  onClick={onProceedToOrder}
-                  className="py-3 bg-[#9A4329] text-white text-xs font-medium hover:bg-[#823620] cursor-pointer"
-                >
-                  {isAuthenticatedMember ? '주문하기' : '로그인 후 주문하기'}
-                </button>
+              {usedPoints > 0 && (
+                <div className="flex justify-between text-xs text-[#9A4329]">
+                  <span>포인트 할인</span>
+                  <span>-{(usedPoints * WON_PER_POINT).toLocaleString()}원</span>
+                </div>
+              )}
+
+              <div className="flex justify-between text-sm font-medium">
+                <span>결제 예정</span>
+                <span>{discountedTotal.toLocaleString()}원</span>
               </div>
             </div>
-          </>
+          </div>
         )}
-      </aside>
+
+        {isAuthenticatedMember ? (
+          <div className="border-t border-[#EAE4DB] pt-4">
+            <button
+              type="button"
+              onClick={() => {
+                onProceedToOrder();
+                onClose();
+              }}
+              className="w-full py-3 border border-[#1C1B19] text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
+            >
+              주문하기
+            </button>
+          </div>
+        ) : (
+          <div className="border-t border-[#EAE4DB] pt-4">
+            <button
+              type="button"
+              onClick={() => {
+                onProceedToOrder();
+                onClose();
+              }}
+              className="w-full py-3 border border-[#1C1B19] text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
+            >
+              로그인 후 주문하기
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -687,54 +720,52 @@ export function ShippingModal({
   onClose: () => void;
 }) {
   const [addressGuide, setAddressGuide] = useState('');
-
   if (!open) return null;
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="배송정보 입력">
-      <button type="button" onClick={onClose} aria-label="닫기" className="fixed inset-0 bg-black/45 cursor-pointer" />
-      <div className="relative z-10 w-full max-w-lg bg-white border border-[#E5DFD5] p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-4 border-b border-[#EAE4DB]">
-          <h2 className="text-lg font-semibold">{orderReceipt ? '주문 완료' : '배송 정보 입력'}</h2>
-          <button type="button" onClick={onClose} aria-label="닫기" className="p-2 text-[#57524C] hover:text-[#1C1B19] cursor-pointer">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="shipping-modal-title">
+      <button type="button" onClick={onClose} aria-label="배송 정보 닫기" className="fixed inset-0 bg-black/45 cursor-pointer" />
+      <div className="relative z-10 w-full max-w-md bg-white border border-[#E5DFD5] p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
+        <h2 id="shipping-modal-title" className="text-lg font-semibold text-[#1C1B19] mb-4">
+          {orderReceipt ? '주문 완료' : '배송 정보 입력'}
+        </h2>
 
         {orderReceipt ? (
-          <div className="py-8 text-center space-y-5">
-            <div>
-              <p className="text-xs tracking-[0.12em] uppercase text-[#2F4B26]">Order Confirmed</p>
-              <h3 className="text-xl font-semibold mt-1 tabular-nums">주문번호 {orderReceipt.orderNumber}</h3>
-              <p className="text-sm text-[#57524C] mt-2">
-                결제 금액 {orderReceipt.totalAmount.toLocaleString()}원 주문이 정상 접수되었습니다.
+          <div className="space-y-4">
+            <div className="border border-[#EAE4DB] bg-[#FAF9F6] p-4">
+              <p className="text-xs text-[#756F67]">Order Confirmed</p>
+              <p className="text-sm text-[#1C1B19]">
+                주문번호 <span className="font-medium text-[#1C1B19]">{orderReceipt.orderNumber}</span>
+              </p>
+              <p className="text-sm">
+                결제 금액 <span className="font-medium">{orderReceipt.totalAmount.toLocaleString()}원</span> - 주문이 정상 접수되었습니다.
               </p>
               {orderReceipt.pointsEarned > 0 && (
-                <p className="text-xs text-[#2F4B26] mt-1 tabular-nums">
+                <p className="text-xs text-[#2F4B26]">
                   +{orderReceipt.pointsEarned.toLocaleString()}P 적립 완료
                 </p>
               )}
             </div>
             <button
               type="button"
-              onClick={onClose}
-              className="px-6 py-3 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] cursor-pointer"
+              onClick={() => {
+                onClose();
+              }}
+              className="w-full py-2 border border-[#1C1B19] text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
             >
               쇼핑 계속하기
             </button>
           </div>
         ) : (
-          <form
-            className="pt-5 space-y-4"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              await onSubmitOrder();
-            }}
-          >
+          <form className="space-y-4" onSubmit={async (e) => {
+            e.preventDefault();
+            await onSubmitOrder();
+          }}>
+            {orderError && (
+              <p className="text-xs text-[#9A4329]">{orderError}</p>
+            )}
+
             <div>
-              <label htmlFor="ship-name" className="block text-xs font-medium text-[#57524C] mb-1">
-                수령인 이름 <span className="text-[#9A4329]">*</span>
-              </label>
+              <p className="text-xs uppercase text-[#756F67] mb-1.5">수령인 이름 *</p>
               <input
                 id="ship-name"
                 name="recipientName"
@@ -748,9 +779,7 @@ export function ShippingModal({
             </div>
 
             <div>
-              <label htmlFor="ship-phone" className="block text-xs font-medium text-[#57524C] mb-1">
-                연락처 <span className="text-[#9A4329]">*</span>
-              </label>
+              <p className="text-xs uppercase text-[#756F67] mb-1.5">연락처 *</p>
               <input
                 id="ship-phone"
                 name="phone"
@@ -763,11 +792,9 @@ export function ShippingModal({
               />
             </div>
 
-            <div>
-              <label htmlFor="ship-postcode" className="block text-xs font-medium text-[#57524C] mb-1">
-                우편번호
-              </label>
-              <div className="flex gap-2">
+            <div className="flex gap-2 items-start">
+              <div className="flex-1">
+                <p className="text-xs uppercase text-[#756F67] mb-1.5">우편번호</p>
                 <input
                   id="ship-postcode"
                   name="postcode"
@@ -775,8 +802,10 @@ export function ShippingModal({
                   value={shippingForm.postcode}
                   onChange={(e) => setShippingForm({ ...shippingForm, postcode: e.target.value })}
                   placeholder="예: 12345"
-                  className="flex-1 px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
+                  className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
                 />
+              </div>
+              <div className="pt-6">
                 <button
                   type="button"
                   onClick={() => setAddressGuide('도로명 주소와 우편번호를 직접 입력해 주세요.')}
@@ -785,13 +814,14 @@ export function ShippingModal({
                   주소찾기
                 </button>
               </div>
-              {addressGuide && <p className="text-xs text-[#756F67] mt-1">{addressGuide}</p>}
             </div>
 
-            <div className="space-y-2">
-              <label htmlFor="ship-address" className="block text-xs font-medium text-[#57524C]">
-                주소 <span className="text-[#9A4329]">*</span>
-              </label>
+            {addressGuide && (
+              <p className="text-xs text-[#9A4329]">{addressGuide}</p>
+            )}
+
+            <div>
+              <p className="text-xs uppercase text-[#756F67] mb-1.5">주소 *</p>
               <input
                 id="ship-address"
                 name="address"
@@ -802,20 +832,22 @@ export function ShippingModal({
                 placeholder="도로명 주소"
                 className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
               />
+            </div>
+
+            <div>
+              <p className="text-xs uppercase text-[#756F67] mb-1.5">상세 주소</p>
               <input
                 name="addressDetail"
                 type="text"
                 value={shippingForm.addressDetail}
                 onChange={(e) => setShippingForm({ ...shippingForm, addressDetail: e.target.value })}
-                placeholder="상세 주소 (동·호수 등)"
+                placeholder="동·호수 등"
                 className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="ship-request" className="block text-xs font-medium text-[#57524C] mb-1">
-                배송 요청사항
-              </label>
+              <p className="text-xs uppercase text-[#756F67] mb-1.5">배송 요청사항</p>
               <input
                 id="ship-request"
                 name="request"
@@ -827,24 +859,18 @@ export function ShippingModal({
               />
             </div>
 
-            {orderError && (
-              <p role="status" className="text-xs text-[#9A4329] bg-[#FDF4F2] border border-[#E7C2B8] p-3">
-                {orderError}
-              </p>
-            )}
-
-            <div className="grid grid-cols-2 gap-3 pt-2">
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="py-3 border border-[#D4CCC0] text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
+                className="px-4 py-2 border border-[#D4CCC0] text-xs font-medium text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
               >
                 취소
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="py-3 bg-[#9A4329] text-white text-xs font-medium hover:bg-[#823620] disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 bg-[#1C1B19] text-xs font-medium text-white hover:bg-[#33312E] disabled:opacity-50 cursor-pointer"
               >
                 {submitting ? '주문 처리 중...' : '주문확인'}
               </button>
@@ -871,40 +897,40 @@ export function SearchOverlay({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 bg-[#FAF9F6]/95 backdrop-blur-sm flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-label="상품 검색">
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="닫기"
-        className="absolute top-6 right-6 p-2 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
-      >
-        <X className="w-6 h-6" />
-      </button>
-      <div className="w-full max-w-xl space-y-6">
-        <p className="text-xs tracking-[0.14em] uppercase text-[#756F67]">Product Search</p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            onSubmitSearch();
-          }}
-          className="space-y-4"
-        >
-          <div className="flex items-center gap-3 border-b-2 border-[#1C1B19] pb-3">
-            <Search className="w-5 h-5 text-[#57524C]" />
-            <input
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="상품명 또는 카테고리를 검색하세요"
-              className="w-full bg-transparent text-xl sm:text-2xl outline-none placeholder:text-[#A39C93]"
-            />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="search-overlay-title">
+      <button type="button" onClick={onClose} aria-label="검색 닫기" className="fixed inset-0 bg-black/45 cursor-pointer" />
+      <div className="relative z-10 w-full max-w-lg bg-white border border-[#E5DFD5] p-6 sm:p-8">
+        <h2 id="search-overlay-title" className="text-lg font-semibold text-[#1C1B19] mb-4">
+          Product Search
+        </h2>
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          onSubmitSearch();
+        }} className="space-y-4">
+          <input
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="상품명 또는 카테고리를 검색하세요"
+            className="w-full bg-transparent text-xl sm:text-2xl outline-none placeholder:text-[#A39C93]"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+              }}
+              className="px-4 py-2 border border-[#D4CCC0] text-xs font-medium text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
+            >
+              취소
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 bg-[#1C1B19] text-xs font-medium text-white hover:bg-[#33312E] cursor-pointer"
+            >
+              검색 결과 보기
+            </button>
           </div>
-          <button
-            type="submit"
-            className="px-6 py-3 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] cursor-pointer"
-          >
-            검색 결과 보기
-          </button>
         </form>
       </div>
     </div>
