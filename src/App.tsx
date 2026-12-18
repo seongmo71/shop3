@@ -19,7 +19,6 @@ import {
   products,
   tierMetadata,
 } from './data/catalog';
-import { createDemoMemberData, DEMO_USER } from './lib/demoMember';
 import { supabase } from './lib/supabase';
 import {
   cancelMemberOrder,
@@ -32,7 +31,6 @@ import {
 } from './lib/memberService';
 import {
   CartItem,
-  OrderItemRecord,
   OrderRecord,
   PointsHistoryEntry,
   Product,
@@ -200,8 +198,6 @@ export default function App() {
   const [pointsHistory, setPointsHistory] = useState<PointsHistoryEntry[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [ordersTotalCount, setOrdersTotalCount] = useState(0);
-  const [demoMode, setDemoMode] = useState(false);
-  const [demoOrderItemsMap, setDemoOrderItemsMap] = useState<Record<string, OrderItemRecord[]>>({});
   const [guestLikes, setGuestLikes] = useState<number[]>([]);
   const [memberLikes, setMemberLikes] = useState<number[]>([]);
 
@@ -249,7 +245,6 @@ export default function App() {
   }, []);
 
   const refreshMemberData = useCallback(async (userArg?: User | null) => {
-    if (demoMode && userArg === undefined) return;
     let user = userArg;
     if (user === undefined) {
       const { data } = await supabase.auth.getSession();
@@ -303,30 +298,28 @@ export default function App() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!active || demoMode) return;
+      if (!active) return;
       const user = session?.user ?? null;
       setAuthUser(user);
       setAuthReady(true);
       void refreshMemberData(user);
     });
 
-    if (!demoMode) {
-      supabase.auth.getSession().then(({ data }) => {
-        if (!active) return;
-        const user = data.session?.user ?? null;
-        setAuthUser(user);
-        setAuthReady(true);
-        if (user) {
-          void refreshMemberData(user);
-        }
-      });
-    }
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      const user = data.session?.user ?? null;
+      setAuthUser(user);
+      setAuthReady(true);
+      if (user) {
+        void refreshMemberData(user);
+      }
+    });
 
     return () => {
       active = false;
       subscription.unsubscribe();
     };
-  }, [refreshMemberData, demoMode]);
+  }, [refreshMemberData]);
 
   useEffect(() => {
     if (profile || contact) {
@@ -448,7 +441,7 @@ export default function App() {
 
   const toggleLike = async (productId: number) => {
     const currentlyLiked = likedIds.includes(productId);
-    if (isAuthenticatedMember && authUser && !demoMode) {
+    if (isAuthenticatedMember && authUser) {
       setMemberLikes((prev) =>
         currentlyLiked ? prev.filter((id) => id !== productId) : [...prev, productId],
       );
@@ -460,10 +453,6 @@ export default function App() {
         );
         console.error(error);
       }
-    } else if (demoMode) {
-      setMemberLikes((prev) =>
-        currentlyLiked ? prev.filter((id) => id !== productId) : [...prev, productId],
-      );
     } else {
       setGuestLikes((prev) =>
         currentlyLiked ? prev.filter((id) => id !== productId) : [...prev, productId],
@@ -513,101 +502,6 @@ export default function App() {
     const isDirectOrder = Boolean(directOrderItem);
     setOrderSubmitting(true);
     setOrderError('');
-    if (demoMode) {
-      const subtotal = activeOrderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
-      const safePointsUsed = Math.min(Math.max(0, Math.floor(pointsToUse)), profile.points, Math.floor(subtotal / 10));
-      const discountWon = safePointsUsed * 10;
-      const totalAmount = Math.max(0, subtotal - discountWon);
-      const pointsEarned = Math.floor((totalAmount * 0.05) / 10);
-      const orderId = `demo-order-${Date.now()}`;
-      const orderNumber = `MD-DEMO-${String(Math.floor(1000 + Math.random() * 9000))}`;
-      const now = Date.now();
-      const newOrder: OrderRecord = {
-        id: orderId,
-        uid: authUser.id,
-        orderNumber,
-        itemsSummary:
-          activeOrderItems.length === 1
-            ? `${activeOrderItems[0].name} × ${activeOrderItems[0].quantity}`
-            : `${activeOrderItems[0].name} 외 ${activeOrderItems.length - 1}건`,
-        itemCount: activeOrderItems.reduce((sum, item) => sum + item.quantity, 0),
-        subtotal,
-        pointsUsed: safePointsUsed,
-        pointsEarned,
-        discountWon,
-        totalAmount,
-        status: 'confirmed',
-        trackingNumber: '',
-        recipientName: shippingForm.recipientName.trim(),
-        phone: shippingForm.phone.trim(),
-        postcode: shippingForm.postcode.trim(),
-        address: shippingForm.address.trim(),
-        addressDetail: shippingForm.addressDetail.trim(),
-        deliveryRequest: shippingForm.request.trim(),
-        createdAtMs: now,
-        updatedAtMs: now,
-      };
-      setOrders((prev) => [newOrder, ...prev]);
-      setOrdersTotalCount((prev) => prev + 1);
-      setDemoOrderItemsMap((prev) => ({
-        ...prev,
-        [orderId]: activeOrderItems.map((item, idx) => ({
-          id: `${orderId}-item-${idx + 1}`,
-          uid: authUser.id,
-          orderId,
-          productId: item.id,
-          name: item.name,
-          option: item.option,
-          price: item.price,
-          quantity: item.quantity,
-        })),
-      }));
-      setProfile((prev) =>
-        prev
-          ? {
-              ...prev,
-              points: Math.max(0, prev.points - safePointsUsed + pointsEarned),
-              totalSpent: prev.totalSpent + totalAmount,
-              updatedAtMs: now,
-            }
-          : prev,
-      );
-      setPointsHistory((prev) => {
-        const nextEntries: PointsHistoryEntry[] = [];
-        if (pointsEarned > 0) {
-          nextEntries.push({
-            id: `demo-pt-earn-${now}`,
-            uid: authUser.id,
-            label: `주문 ${orderNumber} 결제 적립`,
-            amount: pointsEarned,
-            type: 'order_earn',
-            orderId,
-            createdAtMs: now,
-          });
-        }
-        if (safePointsUsed > 0) {
-          nextEntries.push({
-            id: `demo-pt-redeem-${now}`,
-            uid: authUser.id,
-            label: `주문 ${orderNumber} 포인트 사용`,
-            amount: -safePointsUsed,
-            type: 'order_redeem',
-            orderId,
-            createdAtMs: now,
-          });
-        }
-        return [...nextEntries, ...prev];
-      });
-      setOrderReceipt({ orderNumber, pointsEarned, totalAmount });
-      setPointsToUse(0);
-      if (isDirectOrder) {
-        setDirectOrderItem(null);
-      } else {
-        persistCart([]);
-      }
-      setOrderSubmitting(false);
-      return;
-    }
     try {
       const receipt = await placeOrderAtomic({
         cartItems: activeOrderItems,
@@ -629,29 +523,8 @@ export default function App() {
     }
   };
 
-  const handleDemoLogin = () => {
-    const demo = createDemoMemberData();
-    setDemoMode(true);
-    setAuthReady(true);
-    setAuthUser(DEMO_USER);
-    setSchemaReady(true);
-    setProfile(demo.profile);
-    setContact(demo.contact);
-    setPointsHistory(demo.pointsHistory);
-    setOrders(demo.orders);
-    setOrdersTotalCount(demo.orders.length);
-    setDemoOrderItemsMap(demo.orderItemsMap);
-    setMemberLikes([]);
-    showToast('임시 계정으로 로그인되었습니다. (UI 확인용)');
-    navigate('/');
-  };
-
   const handleLogout = async () => {
-    if (!demoMode) {
-      await supabase.auth.signOut();
-    }
-    setDemoMode(false);
-    setDemoOrderItemsMap({});
+    await supabase.auth.signOut();
     setAuthUser(null);
     setProfile(null);
     setContact(null);
@@ -672,7 +545,7 @@ export default function App() {
 
   const handleLoadMoreOrders = useCallback(
     async (offset: number, limit = 5) => {
-      if (!authUser || demoMode) return;
+      if (!authUser) return;
       const more = await fetchOrdersPage(authUser.id, offset, limit);
       if (more.length === 0) return;
       setOrders((prev) => {
@@ -681,7 +554,7 @@ export default function App() {
         return [...prev, ...uniqueNext];
       });
     },
-    [authUser, demoMode],
+    [authUser],
   );
 
   if (pathname === '/login' || pathname === '/signup') {
@@ -691,7 +564,6 @@ export default function App() {
         currentUser={authUser}
         onNavigate={navigate}
         onRefreshMember={() => refreshMemberData()}
-        onDemoLogin={handleDemoLogin}
       />
     );
   }
@@ -1473,28 +1345,11 @@ export default function App() {
         schemaReady={schemaReady}
         onRefreshMember={() => refreshMemberData()}
         onLoadMoreOrders={handleLoadMoreOrders}
-        onFetchOrderItems={
-          demoMode ? async (orderId) => demoOrderItemsMap[orderId] || [] : undefined
-        }
         onUpdateName={async (newName) => {
-          if (demoMode) {
-            const trimmed = newName.trim().slice(0, 60);
-            if (!trimmed) throw new Error('이름을 1자 이상 입력해 주세요.');
-            setProfile((prev) => (prev ? { ...prev, displayName: trimmed } : prev));
-            return;
-          }
           await updateMemberDisplayName(newName);
           await refreshMemberData(authUser);
         }}
         onCancelOrder={async (orderId) => {
-          if (demoMode) {
-            setOrders((prev) =>
-              prev.map((order) =>
-                order.id === orderId ? { ...order, status: 'cancelled' } : order,
-              ),
-            );
-            return;
-          }
           await cancelMemberOrder(orderId);
           await refreshMemberData(authUser);
         }}
