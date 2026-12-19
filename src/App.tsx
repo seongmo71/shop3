@@ -11,14 +11,16 @@ import {
   SearchOverlay,
   ShippingModal,
 } from './components/ShopModals';
+import { AdminPage } from './components/AdminPage';
 import { SupportPage } from './components/SupportPage';
 import {
   careGuides,
   categories,
   HERO_IMAGE,
-  products,
+  products as defaultProducts,
   tierMetadata,
 } from './data/catalog';
+import { fetchActiveProducts } from './lib/adminService';
 import { supabase } from './lib/supabase';
 import {
   cancelMemberOrder,
@@ -198,6 +200,7 @@ export default function App() {
   const [pointsHistory, setPointsHistory] = useState<PointsHistoryEntry[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [ordersTotalCount, setOrdersTotalCount] = useState(0);
+  const [products, setProducts] = useState<Product[]>(defaultProducts);
   const [guestLikes, setGuestLikes] = useState<number[]>([]);
   const [memberLikes, setMemberLikes] = useState<number[]>([]);
 
@@ -243,6 +246,17 @@ export default function App() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  const refreshCatalogProducts = useCallback(async () => {
+    const remoteProducts = await fetchActiveProducts();
+    if (remoteProducts && remoteProducts.length > 0) {
+      setProducts(remoteProducts);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshCatalogProducts();
+  }, [refreshCatalogProducts]);
 
   const refreshMemberData = useCallback(async (userArg?: User | null) => {
     let user = userArg;
@@ -470,7 +484,7 @@ export default function App() {
         !query || `${product.name} ${product.category}`.toLowerCase().includes(query.toLowerCase());
       return categoryMatch && searchMatch;
     });
-  }, [filter, query]);
+  }, [products, filter, query]);
 
   const handleProceedToOrder = () => {
     setCartOpen(false);
@@ -656,6 +670,17 @@ export default function App() {
             >
               고객센터
             </button>
+            {profile?.role === 'admin' && (
+              <button
+                type="button"
+                onClick={() => navigate('/admin')}
+                className={`hover:text-[#9A4329] whitespace-nowrap shrink-0 cursor-pointer ${
+                  pathname === '/admin' ? 'text-[#9A4329] underline underline-offset-8' : 'text-[#9A4329]'
+                }`}
+              >
+                관리자
+              </button>
+            )}
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -732,6 +757,7 @@ export default function App() {
               { label: '멤버십 혜택', path: '/benefit' },
               { label: '케어 가이드', path: '/guide' },
               { label: '고객센터', path: '/support' },
+              ...(profile?.role === 'admin' ? [{ label: '관리자', path: '/admin' }] : []),
             ].map((navItem) => (
               <button
                 key={navItem.path}
@@ -1062,10 +1088,32 @@ export default function App() {
           })()
         ) : pathname === '/support' ? (
           <SupportPage memberName={profile?.displayName} />
+        ) : pathname === '/admin' ? (
+          <AdminPage
+            authReady={authReady}
+            authUser={authUser}
+            profile={profile}
+            onNavigate={navigate}
+            onRefreshMember={() => refreshMemberData()}
+            onProductsChanged={refreshCatalogProducts}
+            showToast={showToast}
+          />
         ) : (
           <>
+            {/* 0. Header Banner */}
+            <section className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-6">
+              <div className="w-full border border-[#EAE4DB] bg-[#EFECE5] overflow-hidden">
+                <img
+                  src="/images/site/mung.png"
+                  alt="멍득템 메인 배너"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-auto block object-cover object-center"
+                />
+              </div>
+            </section>
+
             {/* 1. Storefront Hero */}
-            <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-16">
+            <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
               <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
                 <div className="lg:col-span-5 flex flex-col justify-center space-y-6">
                   <div className="space-y-4">

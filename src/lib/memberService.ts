@@ -85,12 +85,25 @@ export async function ensureMemberAccount(fallbackName?: string): Promise<{ sche
 }
 
 export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
-  const [profileRes, contactRes, historyRes, ordersRes, wishlistRes] = await Promise.all([
-    supabase
+  let profileRes = await supabase
+    .from('member_profiles')
+    .select('id, display_name, tier, points, total_spent, welcome_bonus_claimed, role, created_at, updated_at')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (
+    profileRes.error &&
+    ((profileRes.error.code === '42703') ||
+      (profileRes.error.message || '').toLowerCase().includes('role'))
+  ) {
+    profileRes = (await supabase
       .from('member_profiles')
       .select('id, display_name, tier, points, total_spent, welcome_bonus_claimed, created_at, updated_at')
       .eq('id', userId)
-      .maybeSingle(),
+      .maybeSingle()) as typeof profileRes;
+  }
+
+  const [contactRes, historyRes, ordersRes, wishlistRes] = await Promise.all([
     supabase
       .from('member_contacts')
       .select('user_id, email, phone, postcode, address, address_detail, updated_at')
@@ -133,17 +146,18 @@ export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
     throw new Error(firstError.message || '회원 데이터를 불러오지 못했습니다.');
   }
 
-  const profile: UserProfile | null = profileRes.data
+  const profileData = profileRes.data as Record<string, unknown> | null;
+  const profile: UserProfile | null = profileData
     ? {
-        uid: String(profileRes.data.id),
-        displayName: String(profileRes.data.display_name),
-        tier: profileRes.data.tier as MembershipTier,
-        points: Number(profileRes.data.points ?? 0),
-        totalSpent: Number(profileRes.data.total_spent ?? 0),
-        welcomeBonusClaimed: Boolean(profileRes.data.welcome_bonus_claimed),
-        role: 'member',
-        createdAtMs: toMs(profileRes.data.created_at),
-        updatedAtMs: toMs(profileRes.data.updated_at),
+        uid: String(profileData.id),
+        displayName: String(profileData.display_name),
+        tier: profileData.tier as MembershipTier,
+        points: Number(profileData.points ?? 0),
+        totalSpent: Number(profileData.total_spent ?? 0),
+        welcomeBonusClaimed: Boolean(profileData.welcome_bonus_claimed),
+        role: profileData.role === 'admin' ? 'admin' : 'member',
+        createdAtMs: toMs(profileData.created_at as string | null | undefined),
+        updatedAtMs: toMs(profileData.updated_at as string | null | undefined),
       }
     : null;
 

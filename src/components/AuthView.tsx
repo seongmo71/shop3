@@ -2,7 +2,7 @@ import { FormEvent, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import { ArrowLeft, MailCheck } from 'lucide-react';
 import { ensureMemberAccount } from '../lib/memberService';
-import { supabase } from '../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 interface AuthViewProps {
   mode: 'login' | 'signup';
@@ -34,7 +34,9 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
       if (error) {
         setIsError(true);
         const msg = error.message.toLowerCase();
-        if (msg.includes('provider is not enabled') || msg.includes('unsupported provider')) {
+        if (error.code === 'MISSING_ENV') {
+          setMessage(error.message);
+        } else if (msg.includes('provider is not enabled') || msg.includes('unsupported provider')) {
           setMessage(
             'Google 소셜 로그인은 Supabase Dashboard > Authentication > Providers에서 Google을 활성화하면 사용할 수 있습니다. 이메일 로그인/회원가입을 바로 이용해 보세요.',
           );
@@ -88,8 +90,15 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
         });
         if (error) {
           setIsError(true);
-          if (error.message.toLowerCase().includes('already registered')) {
+          const msg = error.message.toLowerCase();
+          if (error.code === 'MISSING_ENV') {
+            setMessage(error.message);
+          } else if (msg.includes('already registered')) {
             setMessage('이미 가입된 이메일입니다. 로그인 탭에서 로그인해 주세요.');
+          } else if (msg.includes('rate limit')) {
+            setMessage('이메일 발송 한도를 초과했습니다. 잠시 후 다시 시도하거나 Supabase에서 이메일 인증을 잠시 꺼 주세요.');
+          } else if (msg.includes('database error saving new user')) {
+            setMessage('DB 가입 처리 중 오류가 발생했습니다. Supabase SQL Editor에서 supabase/schema.sql을 다시 실행해 주세요.');
           } else {
             setMessage(error.message || '회원가입에 실패했습니다.');
           }
@@ -161,6 +170,19 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
           <p className="text-sm text-[#57524C] mb-6 leading-relaxed">
             가입 즉시 3,000P가 적립되며, 첫 결제 금액의 5%가 포인트로 적립됩니다.
           </p>
+
+          {!isSupabaseConfigured && (
+            <div className="border border-[#E7C2B8] bg-[#FDF4F2] p-4 mb-6 text-xs text-[#9A4329] leading-relaxed space-y-1">
+              <p className="font-semibold">Supabase 연결 설정이 확인되지 않습니다.</p>
+              <p>
+                AI Studio <strong>Settings → Secrets</strong>에{' '}
+                <code className="font-mono">VITE_SUPABASE_URL</code>과{' '}
+                <code className="font-mono">VITE_SUPABASE_PUBLISHABLE_KEY</code>(또는{' '}
+                <code className="font-mono">VITE_SUPABASE_ANON_KEY</code>)를 등록한 뒤 서버를
+                재시작해 주세요.
+              </p>
+            </div>
+          )}
 
           {currentUser && (
             <div className="border border-[#D4DEC9] bg-[#F5F7F2] p-4 mb-6 flex items-center justify-between gap-3">
@@ -300,6 +322,9 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
             </svg>
             Google 계정으로 계속하기
           </button>
+          <p className="mt-2.5 text-[11px] text-[#756F67] text-center leading-relaxed">
+            미리보기 창 안에서는 Google 보안 정책으로 로그인 화면이 차단될 수 있으니, 새 브라우저 탭에서 개발 주소를 직접 열어 시도해 주세요.
+          </p>
 
           <div className="mt-6 pt-5 border-t border-[#EAE4DB] text-center">
             <button

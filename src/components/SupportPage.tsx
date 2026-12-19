@@ -1,5 +1,6 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Clock, Mail, Phone, Plus } from 'lucide-react';
+import { fetchPublicNotices, fetchPublicQna, submitPublicQna } from '../lib/adminService';
 
 interface NoticeItem {
   id: number;
@@ -221,6 +222,7 @@ function BoardPagination({
 
 export function SupportPage({ memberName }: { memberName?: string }) {
   const [activeTab, setActiveTab] = useState<'notice' | 'qna'>('notice');
+  const [notices, setNotices] = useState<NoticeItem[]>(NOTICES);
   const [openNoticeId, setOpenNoticeId] = useState<number | null>(NOTICES[0].id);
   const [noticePage, setNoticePage] = useState(1);
   const [qnaItems, setQnaItems] = useState<QnaItem[]>(readInitialQna);
@@ -234,9 +236,42 @@ export function SupportPage({ memberName }: { memberName?: string }) {
   const [formQuestion, setFormQuestion] = useState('');
   const [formError, setFormError] = useState('');
 
-  const noticeTotalPages = Math.max(1, Math.ceil(NOTICES.length / BOARD_PAGE_SIZE));
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const [remoteNotices, remoteQna] = await Promise.all([
+        fetchPublicNotices(),
+        fetchPublicQna(),
+      ]);
+      if (!active) return;
+      if (remoteNotices && remoteNotices.length > 0) {
+        setNotices(remoteNotices);
+        setOpenNoticeId(remoteNotices[0].id);
+      }
+      if (remoteQna && remoteQna.length > 0) {
+        setQnaItems(
+          remoteQna.map((item) => ({
+            id: item.id,
+            category: item.category,
+            title: item.title,
+            author: item.author,
+            date: item.date,
+            status: item.status,
+            question: item.question,
+            answer: item.answer || undefined,
+          })),
+        );
+        setOpenQnaId(remoteQna[0].id);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const noticeTotalPages = Math.max(1, Math.ceil(notices.length / BOARD_PAGE_SIZE));
   const safeNoticePage = Math.min(Math.max(1, noticePage), noticeTotalPages);
-  const visibleNotices = NOTICES.slice(
+  const visibleNotices = notices.slice(
     (safeNoticePage - 1) * BOARD_PAGE_SIZE,
     safeNoticePage * BOARD_PAGE_SIZE,
   );
@@ -248,7 +283,7 @@ export function SupportPage({ memberName }: { memberName?: string }) {
     safeQnaPage * BOARD_PAGE_SIZE,
   );
 
-  const handleSubmitQna = (event: FormEvent) => {
+  const handleSubmitQna = async (event: FormEvent) => {
     event.preventDefault();
     const title = formTitle.trim();
     const question = formQuestion.trim();
@@ -256,6 +291,40 @@ export function SupportPage({ memberName }: { memberName?: string }) {
 
     if (title.length < 2 || question.length < 5) {
       setFormError('제목(2자 이상)과 문의 내용(5자 이상)을 입력해 주세요.');
+      return;
+    }
+
+    try {
+      const result = await submitPublicQna({
+        category: formCategory,
+        title,
+        author,
+        question,
+      });
+
+      if (result.schemaReady && result.item) {
+        const created = result.item;
+        const newItem: QnaItem = {
+          id: created.id,
+          category: created.category,
+          title: created.title,
+          author: created.author,
+          date: created.date,
+          status: created.status,
+          question: created.question,
+          answer: created.answer || undefined,
+        };
+        setQnaItems((prev) => [newItem, ...prev]);
+        setQnaPage(1);
+        setOpenQnaId(newItem.id);
+        setFormTitle('');
+        setFormQuestion('');
+        setFormError('');
+        setWriting(false);
+        return;
+      }
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : '문의 등록 중 오류가 발생했습니다.');
       return;
     }
 
@@ -344,7 +413,7 @@ export function SupportPage({ memberName }: { memberName?: string }) {
                   : 'border-transparent text-[#756F67] hover:text-[#1C1B19]'
               }`}
             >
-              공지사항 ({NOTICES.length})
+              공지사항 ({notices.length})
             </button>
             <button
               type="button"
@@ -440,7 +509,7 @@ export function SupportPage({ memberName }: { memberName?: string }) {
           </div>
           <BoardPagination
             currentPage={safeNoticePage}
-            totalItems={NOTICES.length}
+            totalItems={notices.length}
             onPageChange={(page) => {
               setNoticePage(page);
               setOpenNoticeId(null);

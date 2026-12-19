@@ -7,7 +7,7 @@ export interface UserProfile {
   points: number;
   totalSpent: number;
   welcomeBonusClaimed: boolean;
-  role: 'member';
+  role: 'member' | 'admin';
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -22,7 +22,7 @@ export interface UserPrivateContact {
   updatedAtMs: number;
 }
 
-export type PointsHistoryType = 'signup_bonus' | 'order_redeem' | 'order_earn';
+export type PointsHistoryType = 'signup_bonus' | 'order_redeem' | 'order_earn' | 'admin_adjust';
 
 export interface PointsHistoryEntry {
   id: string;
@@ -104,4 +104,50 @@ export interface ShippingForm {
   address: string;
   addressDetail: string;
   request: string;
+}
+
+export interface ManagedProduct extends Product {
+  isActive: boolean;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface AdminMemberRecord {
+  uid: string;
+  displayName: string;
+  email: string;
+  phone: string;
+  tier: MembershipTier;
+  points: number;
+  totalSpent: number;
+  role: 'member' | 'admin';
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export type NoticeCategory = '공지' | '배송' | '혜택' | '안내';
+
+export interface NoticeRecord {
+  id: number;
+  category: NoticeCategory;
+  pinned: boolean;
+  title: string;
+  content: string;
+  views: number;
+  date: string;
+  createdAtMs: number;
+}
+
+export type QnaCategory = '배송' | '주문/결제' | '회원/포인트' | '교환/반품';
+
+export interface QnaRecord {
+  id: number;
+  category: QnaCategory;
+  title: string;
+  author: string;
+  status: 'answered' | 'pending';
+  question: string;
+  answer: string;
+  date: string;
+  createdAtMs: number;
 }
