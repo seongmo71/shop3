@@ -248,6 +248,31 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  useEffect(() => {
+    const queryParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const rawError =
+      queryParams.get('error_description') ||
+      hashParams.get('error_description') ||
+      queryParams.get('error') ||
+      hashParams.get('error');
+    if (!rawError) return;
+
+    const cleanMessage = rawError.replace(/\+/g, ' ').slice(0, 180);
+    setToastMessage(`로그인 오류: ${cleanMessage}`);
+    window.setTimeout(() => {
+      setToastMessage((current) => (current === `로그인 오류: ${cleanMessage}` ? '' : current));
+    }, 6000);
+
+    queryParams.delete('error');
+    queryParams.delete('error_description');
+    queryParams.delete('error_code');
+    const nextSearch = queryParams.toString();
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`;
+    window.history.replaceState({}, '', nextUrl);
+    setRoute(nextUrl);
+  }, []);
+
   const refreshCatalogProducts = useCallback(async () => {
     const remoteProducts = await fetchActiveProducts();
     if (remoteProducts && remoteProducts.length > 0) {

@@ -1,10 +1,18 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabasePublishableKey =
-  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
+function normalizeEnvValue(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value.trim().replace(/^['"]|['"]$/g, '').trim();
+}
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabasePublishableKey);
+const supabaseUrl = normalizeEnvValue(import.meta.env.VITE_SUPABASE_URL);
+const supabasePublishableKey =
+  normalizeEnvValue(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY) ||
+  normalizeEnvValue(import.meta.env.VITE_SUPABASE_ANON_KEY);
+
+const hasValidUrl = /^https?:\/\/.+/.test(supabaseUrl);
+
+export const isSupabaseConfigured = Boolean(hasValidUrl && supabasePublishableKey);
 
 const MISSING_ENV_MESSAGE =
   'Supabase 환경 변수(VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY 또는 VITE_SUPABASE_ANON_KEY)가 설정되지 않았습니다.';
