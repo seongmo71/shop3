@@ -5,7 +5,15 @@ function normalizeEnvValue(value: unknown): string {
   return value.trim().replace(/^['"]|['"]$/g, '').trim();
 }
 
-const supabaseUrl = normalizeEnvValue(import.meta.env.VITE_SUPABASE_URL);
+function normalizeSupabaseUrl(value: unknown): string {
+  const cleaned = normalizeEnvValue(value);
+  if (!cleaned) return '';
+  return cleaned
+    .replace(/\/(rest|auth|realtime|storage|functions)\/v\d+\/?$/i, '')
+    .replace(/\/+$/, '');
+}
+
+const supabaseUrl = normalizeSupabaseUrl(import.meta.env.VITE_SUPABASE_URL);
 const supabasePublishableKey =
   normalizeEnvValue(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY) ||
   normalizeEnvValue(import.meta.env.VITE_SUPABASE_ANON_KEY);
