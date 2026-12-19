@@ -14,6 +14,7 @@ export interface PendingNaverHandoff {
   tokenHash: string;
   email: string;
   displayName: string;
+  phone?: string;
   expiresAt: number;
 }
 

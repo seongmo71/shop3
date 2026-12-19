@@ -11,6 +11,7 @@ export interface CloudflareNaverEnv {
 export interface CfHandoffPayload {
   tokenHash: string;
   displayName: string;
+  phone?: string;
   expiresAt: number;
 }
 
@@ -218,9 +219,14 @@ export async function decryptHandoffCookie(
     ) {
       return null;
     }
+    const phone =
+      typeof parsed.phone === 'string' && parsed.phone.trim().length >= 8
+        ? parsed.phone.replace(/[^0-9+\-\s]/g, '').trim().slice(0, 30)
+        : undefined;
     return {
       tokenHash: parsed.tokenHash,
       displayName: parsed.displayName,
+      ...(phone ? { phone } : {}),
       expiresAt: parsed.expiresAt,
     };
   } catch {

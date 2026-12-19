@@ -232,6 +232,50 @@ export async function updateMemberDisplayName(displayName: string): Promise<void
   }
 }
 
+export async function updateMemberPhone(userId: string, email: string, phone: string): Promise<void> {
+  const cleaned = phone.replace(/[^0-9+\-\s]/g, '').trim().slice(0, 30);
+  if (cleaned.length < 8) throw new Error('휴대전화번호를 정확히 입력해 주세요.');
+  const { error } = await supabase
+    .from('member_contacts')
+    .upsert(
+      {
+        user_id: userId,
+        email: email.trim(),
+        phone: cleaned,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' },
+    );
+  if (error) {
+    throw new Error(error.message || '휴대전화번호 저장에 실패했습니다.');
+  }
+}
+
+export async function syncOAuthContactPhone(
+  userId: string,
+  email: string,
+  rawPhone: string | undefined,
+): Promise<string | null> {
+  if (!rawPhone) return null;
+  const cleaned = rawPhone.replace(/[^0-9+\-\s]/g, '').trim().slice(0, 30);
+  if (cleaned.length < 8) return null;
+  const { error } = await supabase
+    .from('member_contacts')
+    .upsert(
+      {
+        user_id: userId,
+        email: email.trim(),
+        phone: cleaned,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' },
+    );
+  if (error) {
+    return null;
+  }
+  return cleaned;
+}
+
 export async function toggleMemberWishlist(
   userId: string,
   productId: number,

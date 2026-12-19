@@ -29,8 +29,10 @@ import {
   fetchOrdersPage,
   loadMemberState,
   placeOrderAtomic,
+  syncOAuthContactPhone,
   toggleMemberWishlist,
   updateMemberDisplayName,
+  updateMemberPhone,
 } from './lib/memberService';
 import {
   CartItem,
@@ -217,6 +219,7 @@ export default function App() {
   const [benefitOpen, setBenefitOpen] = useState(false);
   const [policyModal, setPolicyModal] = useState<PolicyType | null>(null);
   const [memberModalOpen, setMemberModalOpen] = useState(false);
+  const [memberModalInitialTab, setMemberModalInitialTab] = useState<'points' | 'orders' | 'account' | undefined>(undefined);
   const [shippingOpen, setShippingOpen] = useState(false);
   const [directOrderItem, setDirectOrderItem] = useState<CartItem | null>(null);
   const [selectedGuideId, setSelectedGuideId] = useState<string>(careGuides[0].id);
@@ -320,9 +323,22 @@ export default function App() {
       }
 
       const snapshot = await loadMemberState(user.id);
+      const metaPhone =
+        typeof user.user_metadata?.phone === 'string' ? user.user_metadata.phone.trim() : '';
+      let resolvedContact = snapshot.contact;
+      if (snapshot.schemaReady && metaPhone && (!resolvedContact || !resolvedContact.phone)) {
+        const syncedPhone = await syncOAuthContactPhone(
+          user.id,
+          resolvedContact?.email || user.email || '',
+          metaPhone,
+        );
+        if (syncedPhone && resolvedContact) {
+          resolvedContact = { ...resolvedContact, phone: syncedPhone };
+        }
+      }
       setSchemaReady(snapshot.schemaReady);
       setProfile(snapshot.profile);
-      setContact(snapshot.contact);
+      setContact(resolvedContact);
       setPointsHistory(snapshot.pointsHistory);
       setOrders(snapshot.orders);
       setOrdersTotalCount(snapshot.ordersTotalCount);
@@ -382,20 +398,36 @@ export default function App() {
       const cleanUrl = `${window.location.pathname}${window.location.search}`;
       window.history.replaceState({}, '', cleanUrl);
     }
+
+    try {
+      if (sessionStorage.getItem('mung-shop-open-member-account') === '1') {
+        sessionStorage.removeItem('mung-shop-open-member-account');
+        setMemberModalInitialTab('account');
+        setMemberModalOpen(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
   }, [authUser]);
 
   useEffect(() => {
-    if (profile || contact) {
+    if (profile || contact || authUser) {
+      const metaName =
+        (authUser?.user_metadata?.full_name as string | undefined) ||
+        (authUser?.user_metadata?.name as string | undefined) ||
+        '';
+      const metaPhone =
+        typeof authUser?.user_metadata?.phone === 'string' ? authUser.user_metadata.phone : '';
       setShippingForm((prev) => ({
-        recipientName: prev.recipientName || profile?.displayName || '',
-        phone: prev.phone || contact?.phone || '',
+        recipientName: prev.recipientName || profile?.displayName || metaName,
+        phone: prev.phone || contact?.phone || metaPhone,
         postcode: prev.postcode || contact?.postcode || '',
         address: prev.address || contact?.address || '',
         addressDetail: prev.addressDetail || contact?.addressDetail || '',
         request: prev.request,
       }));
     }
-  }, [profile, contact]);
+  }, [profile, contact, authUser]);
 
   useEffect(() => {
     if (!authReady) return;
@@ -743,30 +775,51 @@ export default function App() {
             </button>
 
             {isAuthenticatedMember && profile ? (
-              <button
-                type="button"
-                onClick={() => setMemberModalOpen(true)}
-                className="px-3 h-10 flex items-center gap-2 text-xs font-medium text-[#1C1B19] hover:bg-[#EFECE5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <UserIcon className="w-4 h-4" />
-                <span className="max-w-[96px] truncate">{profile.displayName}</span>
-                <span className="text-[#9A4329] tabular-nums">{profile.points.toLocaleString()}P</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMemberModalInitialTab(undefined);
+                    setMemberModalOpen(true);
+                  }}
+                  className="px-2.5 sm:px-3 h-10 flex items-center gap-1.5 text-xs font-medium text-[#1C1B19] hover:bg-[#EFECE5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <UserIcon className="w-4 h-4" />
+                  <span className="hidden sm:inline">마이페이지</span>
+                  <span className="max-w-[72px] truncate sm:hidden">{profile.displayName}</span>
+                  <span className="text-[#9A4329] tabular-nums hidden md:inline">
+                    {profile.points.toLocaleString()}P
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="hidden sm:inline-flex items-center px-2.5 h-10 text-xs font-medium text-[#57524C] border border-[#D4CCC0] hover:bg-white hover:text-[#1C1B19] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  로그아웃
+                </button>
+              </div>
             ) : authUser ? (
-              <button
-                type="button"
-                onClick={() => setMemberModalOpen(true)}
-                className="px-3 h-10 flex items-center gap-2 text-xs font-medium text-[#1C1B19] border border-[#E7C2B8] bg-[#FDF4F2] hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <UserIcon className="w-4 h-4 text-[#9A4329]" />
-                <span className="max-w-[96px] truncate">
-                  {(authUser.user_metadata?.full_name as string | undefined) ||
-                    (authUser.user_metadata?.name as string | undefined) ||
-                    authUser.email?.split('@')[0] ||
-                    '회원'}
-                </span>
-                <span className="text-[#9A4329]">DB 설정</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMemberModalInitialTab('account');
+                    setMemberModalOpen(true);
+                  }}
+                  className="px-2.5 h-10 flex items-center gap-1.5 text-xs font-medium text-[#1C1B19] border border-[#E7C2B8] bg-[#FDF4F2] hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <UserIcon className="w-4 h-4 text-[#9A4329]" />
+                  <span>마이페이지</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="hidden sm:inline-flex items-center px-2.5 h-10 text-xs font-medium text-[#57524C] border border-[#D4CCC0] hover:bg-white hover:text-[#1C1B19] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  로그아웃
+                </button>
+              </div>
             ) : (
               <button
                 type="button"
@@ -1438,7 +1491,11 @@ export default function App() {
 
       <MemberModal
         open={memberModalOpen}
-        onClose={() => setMemberModalOpen(false)}
+        initialTab={memberModalInitialTab}
+        onClose={() => {
+          setMemberModalOpen(false);
+          setMemberModalInitialTab(undefined);
+        }}
         authUser={authUser}
         profile={profile}
         contact={contact}
@@ -1450,6 +1507,11 @@ export default function App() {
         onLoadMoreOrders={handleLoadMoreOrders}
         onUpdateName={async (newName) => {
           await updateMemberDisplayName(newName);
+          await refreshMemberData(authUser);
+        }}
+        onUpdatePhone={async (newPhone) => {
+          if (!authUser) throw new Error('로그인이 필요합니다.');
+          await updateMemberPhone(authUser.id, contact?.email || authUser.email || '', newPhone);
           await refreshMemberData(authUser);
         }}
         onCancelOrder={async (orderId) => {
@@ -1467,6 +1529,7 @@ export default function App() {
         orderError={orderError}
         orderItems={activeOrderItems}
         profile={profile}
+        memberEmail={contact?.email || authUser?.email || ''}
         pointsToUse={pointsToUse}
         setPointsToUse={setPointsToUse}
         onChangeOrderItemQuantity={handleChangeOrderItemQuantity}

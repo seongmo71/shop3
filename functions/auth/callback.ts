@@ -138,6 +138,7 @@ export async function onRequestGet(context: {
         email?: string;
         name?: string;
         nickname?: string;
+        mobile?: string;
         profile_image?: string;
       };
     };
@@ -161,10 +162,13 @@ export async function onRequestGet(context: {
       (typeof naverUser.nickname === 'string' && naverUser.nickname.trim()) ||
       email.split('@')[0]
     ).slice(0, 60);
+    const rawMobile = typeof naverUser.mobile === 'string' ? naverUser.mobile.replace(/[^0-9+\-\s]/g, '').trim().slice(0, 30) : '';
+    const phone = rawMobile.length >= 8 ? rawMobile : undefined;
     const avatarUrl = sanitizeAvatarUrl(naverUser.profile_image);
     const baseMetadata = {
       full_name: displayName,
       name: displayName,
+      ...(phone ? { phone } : {}),
       ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
       naver_id: naverId,
       login_provider: 'naver',
@@ -195,7 +199,7 @@ export async function onRequestGet(context: {
     }
 
     const existingMeta = linkedUser.user_metadata ?? {};
-    if (linkedUser.id && (!linkedUser.email_confirmed_at || !existingMeta['full_name'])) {
+    if (linkedUser.id && (!linkedUser.email_confirmed_at || !existingMeta['full_name'] || (phone && !existingMeta['phone']))) {
       await fetch(`${supabaseUrl}/auth/v1/admin/users/${encodeURIComponent(linkedUser.id)}`, {
         method: 'PUT',
         headers: {
@@ -209,6 +213,7 @@ export async function onRequestGet(context: {
             ...existingMeta,
             full_name: existingMeta['full_name'] || displayName,
             name: existingMeta['name'] || displayName,
+            ...(phone && !existingMeta['phone'] ? { phone } : {}),
             ...(avatarUrl && !existingMeta['avatar_url'] ? { avatar_url: avatarUrl } : {}),
             naver_id: existingMeta['naver_id'] || naverId,
           },
@@ -216,7 +221,10 @@ export async function onRequestGet(context: {
       });
     }
 
-    const encrypted = await encryptHandoffCookie({ tokenHash: hashedToken, displayName }, env);
+    const encrypted = await encryptHandoffCookie(
+      { tokenHash: hashedToken, displayName, ...(phone ? { phone } : {}) },
+      env,
+    );
     const sessionCookie = makeCookieHeader(SESSION_COOKIE_NAME, encrypted, {
       path: '/',
       maxAge: Math.floor(HANDOFF_TTL_MS / 1000),

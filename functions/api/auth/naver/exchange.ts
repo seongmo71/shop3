@@ -34,6 +34,7 @@ export async function onRequestPost(context: {
     JSON.stringify({
       tokenHash: handoff.tokenHash,
       displayName: handoff.displayName,
+      ...(handoff.phone ? { phone: handoff.phone } : {}),
     }),
     { status: 200, headers },
   );

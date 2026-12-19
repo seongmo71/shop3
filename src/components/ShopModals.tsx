@@ -113,6 +113,7 @@ export function BenefitModal({
 
 export function MemberModal({
   open,
+  initialTab,
   onClose,
   authUser,
   profile,
@@ -125,11 +126,13 @@ export function MemberModal({
   onLoadMoreOrders,
   onFetchOrderItems,
   onUpdateName,
+  onUpdatePhone,
   onCancelOrder,
   onLogout,
   onGoLogin,
 }: {
   open: boolean;
+  initialTab?: 'points' | 'orders' | 'account';
   onClose: () => void;
   authUser: User | null;
   profile: UserProfile | null;
@@ -142,15 +145,19 @@ export function MemberModal({
   onLoadMoreOrders?: (offset: number, limit?: number) => Promise<void>;
   onFetchOrderItems?: (orderId: string) => Promise<OrderItemRecord[]>;
   onUpdateName: (name: string) => Promise<void>;
+  onUpdatePhone?: (phone: string) => Promise<void>;
   onCancelOrder: (orderId: string) => Promise<void>;
   onLogout: () => Promise<void>;
   onGoLogin: () => void;
 }) {
   const ORDER_PAGE_SIZE = 5;
-  const [tab, setTab] = useState<'points' | 'orders' | 'account'>('points');
+  const [tab, setTab] = useState<'points' | 'orders' | 'account'>(initialTab || 'points');
   const [nameInput, setNameInput] = useState('');
   const [savingName, setSavingName] = useState(false);
   const [nameMsg, setNameMsg] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
+  const [savingPhone, setSavingPhone] = useState(false);
+  const [phoneMsg, setPhoneMsg] = useState('');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [orderItemsMap, setOrderItemsMap] = useState<Record<string, OrderItemRecord[]>>({});
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -165,11 +172,19 @@ export function MemberModal({
   }, [profile]);
 
   useEffect(() => {
+    const metaPhone = typeof authUser?.user_metadata?.phone === 'string' ? authUser.user_metadata.phone : '';
+    setPhoneInput(contact?.phone || metaPhone || '');
+  }, [contact?.phone, authUser?.user_metadata?.phone]);
+
+  useEffect(() => {
     if (open) {
       setVisibleOrderCount(ORDER_PAGE_SIZE);
       setExpandedOrderId(null);
+      if (initialTab) {
+        setTab(initialTab);
+      }
     }
-  }, [open, authUser?.id]);
+  }, [open, authUser?.id, initialTab]);
 
   if (!open) return null;
 
@@ -220,6 +235,21 @@ export function MemberModal({
       setNameMsg(error instanceof Error ? error.message : '이름 변경에 실패했습니다.');
     } finally {
       setSavingName(false);
+    }
+  };
+
+  const handleSavePhone = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!onUpdatePhone) return;
+    setSavingPhone(true);
+    setPhoneMsg('');
+    try {
+      await onUpdatePhone(phoneInput);
+      setPhoneMsg('휴대전화번호가 저장되었습니다.');
+    } catch (error) {
+      setPhoneMsg(error instanceof Error ? error.message : '휴대전화번호 저장에 실패했습니다.');
+    } finally {
+      setSavingPhone(false);
     }
   };
 
@@ -519,6 +549,12 @@ export function MemberModal({
             {/* Account Tab */}
             {tab === 'account' && (
               <div className="py-4 space-y-4">
+                {authUser.user_metadata?.login_provider === 'naver' && (
+                  <div className="border border-[#B7E4C7] bg-[#F2FBF5] px-3.5 py-2.5 text-xs text-[#1B5E34] leading-relaxed">
+                    <strong>네이버 로그인 연동 완료</strong> — 제공된 이름, 이메일 주소, 휴대전화번호가 자동으로 입력되었습니다. 별도 비밀번호 설정 없이 바로 이용하실 수 있습니다.
+                  </div>
+                )}
+
                 <div>
                   <p className="text-xs uppercase text-[#756F67] mb-1.5">회원 이름</p>
                   <form onSubmit={handleSaveName} className="flex gap-2 items-start">
@@ -542,18 +578,42 @@ export function MemberModal({
                 </div>
 
                 <div className="border-t border-[#EAE4DB] pt-4">
-                  <p className="text-xs uppercase text-[#756F67] mb-1.5">인증 및 저장된 연락처 (비공개)</p>
-                  <p className="text-sm text-[#57524C]">로그인 계정: {contact?.email || authUser.email}</p>
+                  <p className="text-xs uppercase text-[#756F67] mb-1.5">이메일 주소</p>
+                  <input
+                    type="email"
+                    readOnly
+                    value={contact?.email || authUser.email || ''}
+                    className="w-full px-3 py-2 border border-[#E5DFD5] text-sm bg-[#F4F1EA] text-[#57524C] outline-none"
+                  />
                 </div>
 
                 <div>
-                  <p className="text-xs uppercase text-[#756F67] mb-1.5">인증 세션</p>
-                  <p className="text-sm text-[#57524C]">Supabase Auth JWT 세션 활성</p>
-                </div>
-
-                <div>
-                  <p className="text-xs uppercase text-[#756F67] mb-1.5">연락처</p>
-                  <p className="text-sm text-[#57524C]">{contact?.phone || '미등록 (첫 주문 시 자동 저장)'}</p>
+                  <p className="text-xs uppercase text-[#756F67] mb-1.5">휴대전화번호</p>
+                  {onUpdatePhone ? (
+                    <form onSubmit={handleSavePhone} className="flex gap-2 items-start">
+                      <input
+                        id="member-phone"
+                        type="tel"
+                        value={phoneInput}
+                        onChange={(e) => setPhoneInput(e.target.value)}
+                        placeholder="010-1234-5678"
+                        maxLength={30}
+                        className="flex-1 px-3 py-2 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingPhone}
+                        className="px-4 py-2 border border-[#D4CCC0] text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] disabled:opacity-50 cursor-pointer"
+                      >
+                        {savingPhone ? '저장 중' : '저장'}
+                      </button>
+                    </form>
+                  ) : (
+                    <p className="text-sm text-[#57524C]">
+                      {contact?.phone || (authUser.user_metadata?.phone as string | undefined) || '미등록 (첫 주문 시 자동 저장)'}
+                    </p>
+                  )}
+                  {phoneMsg && <p className="text-xs text-[#9A4329] mt-1">{phoneMsg}</p>}
                 </div>
 
                 <div>
@@ -568,6 +628,16 @@ export function MemberModal({
                   )}
                 </div>
 
+                <div>
+                  <p className="text-xs uppercase text-[#756F67] mb-1.5">로그인 방식</p>
+                  <p className="text-sm text-[#57524C]">
+                    {authUser.user_metadata?.login_provider === 'naver'
+                      ? '네이버 간편 로그인 (비밀번호 미사용)'
+                      : authUser.app_metadata?.provider === 'google'
+                        ? 'Google 간편 로그인 (비밀번호 미사용)'
+                        : '이메일 로그인'}
+                  </p>
+                </div>
               </div>
             )}
             </div>
@@ -772,6 +842,7 @@ export function ShippingModal({
   orderError,
   orderItems,
   profile,
+  memberEmail,
   pointsToUse,
   setPointsToUse,
   onChangeOrderItemQuantity,
@@ -786,6 +857,7 @@ export function ShippingModal({
   orderError: string;
   orderItems: CartItem[];
   profile: UserProfile | null;
+  memberEmail?: string;
   pointsToUse: number;
   setPointsToUse: (value: number) => void;
   onChangeOrderItemQuantity: (id: number, delta: number) => void;
@@ -944,7 +1016,7 @@ export function ShippingModal({
             )}
 
             <div>
-              <p className="text-xs uppercase text-[#756F67] mb-1.5">수령인 이름 *</p>
+              <p className="text-xs uppercase text-[#756F67] mb-1.5">주문자 이름 *</p>
               <input
                 id="ship-name"
                 name="recipientName"
@@ -956,6 +1028,19 @@ export function ShippingModal({
                 className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
               />
             </div>
+
+            {memberEmail && (
+              <div>
+                <p className="text-xs uppercase text-[#756F67] mb-1.5">주문자 이메일</p>
+                <input
+                  id="ship-email"
+                  type="email"
+                  readOnly
+                  value={memberEmail}
+                  className="w-full px-3 py-2.5 border border-[#E5DFD5] text-sm bg-[#F4F1EA] text-[#57524C] outline-none"
+                />
+              </div>
+            )}
 
             <div>
               <p className="text-xs uppercase text-[#756F67] mb-1.5">연락처 *</p>

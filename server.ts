@@ -83,6 +83,12 @@ function sanitizeAvatarUrl(raw: unknown): string | undefined {
   return undefined;
 }
 
+function sanitizePhone(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw.replace(/[^0-9+\-\s]/g, '').trim().slice(0, 30);
+  return cleaned.length >= 8 ? cleaned : undefined;
+}
+
 // 1. Return Naver OAuth authorization URL and set browser-bound CSRF state nonce cookie
 app.get('/api/auth/naver/url', (_req, res) => {
   const { clientId, clientSecret } = getNaverConfig();
@@ -117,6 +123,7 @@ app.get('/api/auth/naver/url', (_req, res) => {
     state,
   });
 
+  res.setHeader('Cache-Control', 'no-store');
   res.json({ url: `${NAVER_AUTHORIZE_URL}?${params.toString()}` });
 });
 
@@ -194,6 +201,7 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
         email?: string;
         name?: string;
         nickname?: string;
+        mobile?: string;
         profile_image?: string;
       };
     };
@@ -224,11 +232,13 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       (typeof naverUser.nickname === 'string' && naverUser.nickname.trim()) ||
       email.split('@')[0];
     const displayName = displayNameRaw.slice(0, 60);
+    const phone = sanitizePhone(naverUser.mobile);
     const avatarUrl = sanitizeAvatarUrl(naverUser.profile_image);
 
     const baseMetadata = {
       full_name: displayName,
       name: displayName,
+      ...(phone ? { phone } : {}),
       ...(avatarUrl ? { avatar_url: avatarUrl } : {}),
       naver_id: naverId,
       login_provider: 'naver',
@@ -261,15 +271,16 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       throw new Error(linkResult.error?.message || 'Supabase 로그인 토큰 생성에 실패했습니다.');
     }
 
-    // Populate display name / confirm email without altering privileged app_metadata or role.
+    // Populate display name / phone / confirm email without altering privileged app_metadata or role.
     const existingMeta = (linkedUser.user_metadata ?? {}) as Record<string, unknown>;
-    if (!linkedUser.email_confirmed_at || !existingMeta['full_name']) {
+    if (!linkedUser.email_confirmed_at || !existingMeta['full_name'] || (phone && !existingMeta['phone'])) {
       await supabaseAdmin.auth.admin.updateUserById(linkedUser.id, {
         email_confirm: true,
         user_metadata: {
           ...existingMeta,
           full_name: existingMeta['full_name'] || displayName,
           name: existingMeta['name'] || displayName,
+          ...(phone && !existingMeta['phone'] ? { phone } : {}),
           ...(avatarUrl && !existingMeta['avatar_url'] ? { avatar_url: avatarUrl } : {}),
           naver_id: existingMeta['naver_id'] || naverId,
         },
@@ -281,6 +292,7 @@ app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
       tokenHash: hashedToken,
       email,
       displayName,
+      ...(phone ? { phone } : {}),
     });
 
     res.cookie(SESSION_COOKIE_NAME, sessionId, {
@@ -324,6 +336,7 @@ app.post('/api/auth/naver/exchange', (req, res) => {
   res.json({
     tokenHash: handoff.tokenHash,
     displayName: handoff.displayName,
+    ...(handoff.phone ? { phone: handoff.phone } : {}),
   });
 });
 
