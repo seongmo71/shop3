@@ -1,7 +1,8 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import { ArrowLeft, MailCheck } from 'lucide-react';
 import { ensureMemberAccount } from '../lib/memberService';
+import { isTrustedOAuthOrigin } from '../lib/oauthOrigin';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 interface AuthViewProps {
@@ -37,6 +38,77 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
+  const popupRef = useRef<Window | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
+
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
+
+  const completeNaverExchange = useCallback(async () => {
+    try {
+      const exchangeRes = await fetch('/api/auth/naver/exchange', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const exchangeData = (await exchangeRes.json()) as {
+        tokenHash?: string;
+        displayName?: string;
+        error?: string;
+      };
+      if (!exchangeRes.ok || !exchangeData.tokenHash) {
+        throw new Error(exchangeData.error || '네이버 로그인 세션을 확인하지 못했습니다.');
+      }
+
+      const { error } = await supabase.auth.verifyOtp({
+        token_hash: exchangeData.tokenHash,
+        type: 'magiclink',
+      });
+      if (error) {
+        throw new Error(error.message || 'Supabase 세션 연결에 실패했습니다.');
+      }
+
+      await ensureMemberAccount(exchangeData.displayName);
+      await onRefreshMember();
+      onNavigate(consumePostLoginPath());
+    } catch (err) {
+      setIsError(true);
+      setMessage(err instanceof Error ? err.message : '네이버 로그인 완료 처리 중 오류가 발생했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  }, [onNavigate, onRefreshMember]);
+
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (!isTrustedOAuthOrigin(event.origin)) return;
+      if (!popupRef.current || event.source !== popupRef.current) return;
+      if (event.data?.type === 'OAUTH_AUTH_SUCCESS') {
+        stopPolling();
+        popupRef.current = null;
+        void completeNaverExchange();
+      } else if (event.data?.type === 'OAUTH_AUTH_ERROR') {
+        stopPolling();
+        popupRef.current = null;
+        setBusy(false);
+        setIsError(true);
+        setMessage(
+          typeof event.data?.error === 'string' && event.data.error
+            ? event.data.error
+            : '네이버 로그인에 실패했습니다.',
+        );
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => {
+      window.removeEventListener('message', handleMessage);
+      stopPolling();
+    };
+  }, [completeNaverExchange, stopPolling]);
 
   const handleGoogleSignIn = async () => {
     setBusy(true);
@@ -67,6 +139,60 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
       setMessage('Google 로그인 중 오류가 발생했습니다.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleNaverSignIn = async () => {
+    setBusy(true);
+    setMessage('');
+    setIsError(false);
+
+    // Open popup synchronously inside click gesture? Fetch URL first, warn if blocked.
+    try {
+      const response = await fetch('/api/auth/naver/url', { credentials: 'include' });
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          '현재 정적 배포 환경에서는 네이버 로그인 서버(/api/auth/naver/url)가 연결되지 않았습니다. 서버 환경에서 이용해 주세요.',
+        );
+      }
+      const data = (await response.json()) as { url?: string; error?: string };
+      if (!response.ok || !data.url) {
+        throw new Error(data.error || '네이버 로그인 주소를 불러오지 못했습니다.');
+      }
+
+      const popup = window.open(data.url, 'naver_oauth_popup', 'width=560,height=680');
+      if (!popup) {
+        setBusy(false);
+        setIsError(true);
+        setMessage('팝업이 차단되었습니다. 브라우저에서 팝업을 허용한 뒤 다시 시도해 주세요.');
+        return;
+      }
+
+      popupRef.current = popup;
+      stopPolling();
+      pollTimerRef.current = window.setInterval(async () => {
+        if (!popup.closed) return;
+        stopPolling();
+        popupRef.current = null;
+        try {
+          const statusRes = await fetch('/api/auth/naver/status', { credentials: 'include' });
+          if (statusRes.ok) {
+            const statusData = (await statusRes.json()) as { pending?: boolean };
+            if (statusData.pending) {
+              await completeNaverExchange();
+              return;
+            }
+          }
+        } catch {
+          // ignore transient status errors when popup is manually closed
+        }
+        setBusy(false);
+      }, 500);
+    } catch (err) {
+      setBusy(false);
+      setIsError(true);
+      setMessage(err instanceof Error ? err.message : '네이버 로그인을 시작하지 못했습니다.');
     }
   };
 
@@ -326,22 +452,35 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleGoogleSignIn}
-            className="w-full py-3 px-4 border border-[#1C1B19] bg-white text-[#1C1B19] text-sm font-medium hover:bg-[#FAF9F6] transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
-          >
-            <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
-              />
-            </svg>
-            Google 계정으로 계속하기
-          </button>
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleGoogleSignIn}
+              className="w-full py-3 px-4 border border-[#1C1B19] bg-white text-[#1C1B19] text-sm font-medium hover:bg-[#FAF9F6] transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
+            >
+              <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
+                />
+              </svg>
+              Google 계정으로 계속하기
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleNaverSignIn}
+              className="w-full py-3 px-4 bg-[#03C75A] text-white text-sm font-medium hover:bg-[#02b350] transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
+            >
+              <span className="font-extrabold text-[15px] leading-none" aria-hidden="true">
+                N
+              </span>
+              네이버 계정으로 계속하기
+            </button>
+          </div>
           <p className="mt-2.5 text-[11px] text-[#756F67] text-center leading-relaxed">
-            미리보기 창 안에서는 Google 보안 정책으로 로그인 화면이 차단될 수 있으니, 새 브라우저 탭에서 개발 주소를 직접 열어 시도해 주세요.
+            네이버 로그인은 팝업 창으로 진행됩니다. 팝업 차단 해제 후 이용해 주세요.
           </p>
 
           <div className="mt-6 pt-5 border-t border-[#EAE4DB] text-center">
