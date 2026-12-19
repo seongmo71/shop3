@@ -7,6 +7,7 @@ import {
   CartDrawer,
   MemberModal,
   PolicyModal,
+  PolicyPage,
   PolicyType,
   SearchOverlay,
   ShippingModal,
@@ -334,6 +335,22 @@ export default function App() {
       subscription.unsubscribe();
     };
   }, [refreshMemberData]);
+
+  useEffect(() => {
+    if (!authUser) return;
+    try {
+      const saved = sessionStorage.getItem('mung-shop-post-login-path');
+      if (saved && saved.startsWith('/') && !saved.startsWith('//')) {
+        sessionStorage.removeItem('mung-shop-post-login-path');
+        if (window.location.pathname !== saved) {
+          window.history.replaceState({}, '', saved);
+          setRoute(saved);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [authUser]);
 
   useEffect(() => {
     if (profile || contact) {
@@ -1098,6 +1115,12 @@ export default function App() {
             onProductsChanged={refreshCatalogProducts}
             showToast={showToast}
           />
+        ) : pathname === '/privacy' ? (
+          <PolicyPage policy="privacy" onNavigate={navigate} />
+        ) : pathname === '/terms' ? (
+          <PolicyPage policy="terms" onNavigate={navigate} />
+        ) : pathname === '/refund' ? (
+          <PolicyPage policy="refund" onNavigate={navigate} />
         ) : (
           <>
             {/* 0. Header Banner */}

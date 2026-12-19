@@ -480,7 +480,14 @@ export function AdminPage({
           <div className="flex justify-center gap-2.5 pt-2">
             <button
               type="button"
-              onClick={() => onNavigate('/login')}
+              onClick={() => {
+                try {
+                  sessionStorage.setItem('mung-shop-post-login-path', '/admin');
+                } catch {
+                  // ignore storage errors
+                }
+                onNavigate('/login');
+              }}
               className="px-5 py-2.5 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] cursor-pointer"
             >
               로그인하기

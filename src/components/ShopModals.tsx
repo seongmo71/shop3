@@ -1315,3 +1315,73 @@ export function PolicyModal({
     </div>
   );
 }
+
+export function PolicyPage({
+  policy,
+  onNavigate,
+}: {
+  policy: PolicyType;
+  onNavigate: (path: string) => void;
+}) {
+  const content = POLICY_CONTENT[policy];
+  const pathByPolicy: Record<PolicyType, string> = {
+    refund: '/refund',
+    terms: '/terms',
+    privacy: '/privacy',
+  };
+
+  return (
+    <section className="max-w-[900px] mx-auto px-4 sm:px-6 py-12 space-y-8">
+      <div className="border-b border-[#EAE4DB] pb-6">
+        <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Mung-Deuktem Policy</p>
+        <h1
+          className="text-3xl font-medium mt-1 text-[#1C1B19]"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          {content.title}
+        </h1>
+        <p className="text-sm text-[#57524C] mt-2">{content.subtitle}</p>
+      </div>
+
+      <div className="flex items-center gap-4 border-b border-[#EAE4DB] overflow-x-auto">
+        {POLICY_TABS.map((tab) => {
+          const active = tab.id === policy;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onNavigate(pathByPolicy[tab.id])}
+              className={`pb-3 text-sm transition-colors border-b-2 -mb-[1px] whitespace-nowrap cursor-pointer ${
+                active
+                  ? 'border-[#1C1B19] text-[#1C1B19] font-semibold'
+                  : 'border-transparent text-[#756F67] hover:text-[#1C1B19]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="bg-white border border-[#EAE4DB] p-6 sm:p-10 space-y-6 text-sm text-[#57524C] leading-7">
+        {content.sections.map((section) => (
+          <div key={section.heading} className="space-y-1.5">
+            <h2 className="text-base font-semibold text-[#1C1B19]">{section.heading}</h2>
+            <p>{section.body}</p>
+          </div>
+        ))}
+
+        <div className="pt-6 border-t border-[#F0ECE6] flex flex-wrap items-center justify-between gap-4 text-xs text-[#756F67]">
+          <span>{content.effectiveDate} · 상호: 멍 득템 · 고객센터: support@mung-deuktem.co.kr</span>
+          <button
+            type="button"
+            onClick={() => onNavigate('/')}
+            className="px-4 py-2 bg-[#1C1B19] text-white font-medium hover:bg-[#33312E] cursor-pointer"
+          >
+            스토어 홈으로
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}

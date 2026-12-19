@@ -11,6 +11,23 @@ interface AuthViewProps {
   onRefreshMember: () => Promise<void>;
 }
 
+const POST_LOGIN_PATH_KEY = 'mung-shop-post-login-path';
+
+function consumePostLoginPath(): string {
+  try {
+    const saved = sessionStorage.getItem(POST_LOGIN_PATH_KEY);
+    if (saved) {
+      sessionStorage.removeItem(POST_LOGIN_PATH_KEY);
+      if (saved.startsWith('/') && !saved.startsWith('//')) {
+        return saved;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return '/';
+}
+
 export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: AuthViewProps) {
   const isSignup = mode === 'signup';
   const [name, setName] = useState('');
@@ -108,7 +125,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
         if (data.session) {
           await ensureMemberAccount(name.trim());
           await onRefreshMember();
-          onNavigate('/');
+          onNavigate(consumePostLoginPath());
         } else {
           setMessage(
             '인증 메일을 발송했습니다. 메일함의 확인 링크를 클릭한 뒤 로그인해 주세요.',
@@ -134,7 +151,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
         if (data.user) {
           await ensureMemberAccount();
           await onRefreshMember();
-          onNavigate('/');
+          onNavigate(consumePostLoginPath());
         }
       }
     } catch (err) {
