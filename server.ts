@@ -86,18 +86,20 @@ function sanitizeAvatarUrl(raw: unknown): string | undefined {
 // 1. Return Naver OAuth authorization URL and set browser-bound CSRF state nonce cookie
 app.get('/api/auth/naver/url', (_req, res) => {
   const { clientId, clientSecret } = getNaverConfig();
-  if (!clientId || !clientSecret) {
-    res.status(500).json({
-      error:
-        'NAVER_CLIENT_ID 또는 NAVER_CLIENT_SECRET이 설정되지 않았습니다. AI Studio Settings > Secrets에 등록해 주세요.',
-    });
-    return;
-  }
+  const missing: string[] = [];
+  if (!clientId) missing.push('NAVER_CLIENT_ID');
+  if (!clientSecret) missing.push('NAVER_CLIENT_SECRET');
 
-  if (!getSupabaseAdmin()) {
+  const supabaseUrl = normalizeSupabaseUrl(
+    process.env['SUPABASE_URL'] || process.env['VITE_SUPABASE_URL'],
+  );
+  const serviceRoleKey = normalizeEnvValue(process.env['SUPABASE_SERVICE_ROLE_KEY']);
+  if (!supabaseUrl || !/^https?:\/\/.+/.test(supabaseUrl)) missing.push('VITE_SUPABASE_URL');
+  if (!serviceRoleKey) missing.push('SUPABASE_SERVICE_ROLE_KEY');
+
+  if (missing.length > 0) {
     res.status(500).json({
-      error:
-        'SUPABASE_SERVICE_ROLE_KEY(또는 VITE_SUPABASE_URL)가 설정되지 않았습니다. AI Studio Settings > Secrets에 등록해 주세요.',
+      error: `AI Studio Settings > Secrets에 다음 환경 변수가 설정되지 않았습니다: ${missing.join(', ')}`,
     });
     return;
   }

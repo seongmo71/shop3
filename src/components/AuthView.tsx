@@ -38,6 +38,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
+  const [socialError, setSocialError] = useState('');
   const popupRef = useRef<Window | null>(null);
   const pollTimerRef = useRef<number | null>(null);
 
@@ -94,12 +95,13 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
         stopPolling();
         popupRef.current = null;
         setBusy(false);
-        setIsError(true);
-        setMessage(
+        const errText =
           typeof event.data?.error === 'string' && event.data.error
             ? event.data.error
-            : '네이버 로그인에 실패했습니다.',
-        );
+            : '네이버 로그인에 실패했습니다.';
+        setIsError(true);
+        setMessage(errText);
+        setSocialError(errText);
       }
     };
 
@@ -145,15 +147,25 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
   const handleNaverSignIn = async () => {
     setBusy(true);
     setMessage('');
+    setSocialError('');
     setIsError(false);
 
-    // Open popup synchronously inside click gesture? Fetch URL first, warn if blocked.
+    // Open popup synchronously inside click gesture so browsers allow it across async fetch.
+    const popup = window.open('about:blank', 'naver_oauth_popup', 'width=560,height=680');
+    if (!popup) {
+      setBusy(false);
+      const blockedMsg = '팝업이 차단되었습니다. 브라우저 주소창에서 팝업을 허용한 뒤 다시 시도해 주세요.';
+      setIsError(true);
+      setSocialError(blockedMsg);
+      return;
+    }
+
     try {
       const response = await fetch('/api/auth/naver/url', { credentials: 'include' });
       const contentType = response.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
         throw new Error(
-          '현재 정적 배포 환경에서는 네이버 로그인 서버(/api/auth/naver/url)가 연결되지 않았습니다. 서버 환경에서 이용해 주세요.',
+          '현재 배포 환경에서는 네이버 로그인 서버(/api/auth/naver/url)가 연결되지 않았습니다. 개발/서버 환경에서 이용해 주세요.',
         );
       }
       const data = (await response.json()) as { url?: string; error?: string };
@@ -161,14 +173,12 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
         throw new Error(data.error || '네이버 로그인 주소를 불러오지 못했습니다.');
       }
 
-      const popup = window.open(data.url, 'naver_oauth_popup', 'width=560,height=680');
-      if (!popup) {
-        setBusy(false);
-        setIsError(true);
-        setMessage('팝업이 차단되었습니다. 브라우저에서 팝업을 허용한 뒤 다시 시도해 주세요.');
-        return;
+      const parsedUrl = new URL(data.url);
+      if (parsedUrl.origin !== 'https://nid.naver.com') {
+        throw new Error('올바르지 않은 네이버 인증 주소입니다.');
       }
 
+      popup.location.replace(parsedUrl.toString());
       popupRef.current = popup;
       stopPolling();
       pollTimerRef.current = window.setInterval(async () => {
@@ -190,9 +200,11 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
         setBusy(false);
       }, 500);
     } catch (err) {
+      if (!popup.closed) popup.close();
       setBusy(false);
+      const errMsg = err instanceof Error ? err.message : '네이버 로그인을 시작하지 못했습니다.';
       setIsError(true);
-      setMessage(err instanceof Error ? err.message : '네이버 로그인을 시작하지 못했습니다.');
+      setSocialError(errMsg);
     }
   };
 
@@ -479,6 +491,14 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
               네이버 계정으로 계속하기
             </button>
           </div>
+          {socialError && (
+            <p
+              role="alert"
+              className="mt-3 text-xs leading-relaxed p-3 border bg-[#FDF4F2] border-[#E7C2B8] text-[#9A4329]"
+            >
+              {socialError}
+            </p>
+          )}
           <p className="mt-2.5 text-[11px] text-[#756F67] text-center leading-relaxed">
             네이버 로그인은 팝업 창으로 진행됩니다. 팝업 차단 해제 후 이용해 주세요.
           </p>
