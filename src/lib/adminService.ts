@@ -54,8 +54,18 @@ function formatDateDots(isoString: string | null | undefined): string {
 export function sanitizeImageUrl(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+  if (trimmed.startsWith('//')) {
+    throw new Error('이미지 주소는 /로 시작하는 경로 또는 http(s):// URL만 허용됩니다.');
+  }
+  if (trimmed.startsWith('/')) {
+    if (trimmed.includes('..') || trimmed.includes('\\')) {
+      throw new Error('올바르지 않은 이미지 경로입니다.');
+    }
     return trimmed;
+  }
+  // Allow safe relative paths such as "images/products/상품1.jpg" and normalize with leading "/"
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) && !trimmed.includes('..') && !trimmed.includes('\\')) {
+    return `/${trimmed.replace(/^\.\/+/, '')}`;
   }
   try {
     const parsed = new URL(trimmed);

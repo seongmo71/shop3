@@ -23,6 +23,7 @@ import {
   loadAdminDashboardData,
   saveAdminNotice,
   saveAdminProduct,
+  sanitizeImageUrl,
   updateAdminMemberTier,
   updateAdminOrderStatus,
 } from '../lib/adminService';
@@ -1017,15 +1018,43 @@ export function AdminPage({
                   </span>
                 </label>
               </div>
-              <label className="block space-y-1">
-                <span className="text-[11px] text-[#756F67]">이미지 경로 또는 URL</span>
-                <input
-                  value={prodImage}
-                  onChange={(e) => setProdImage(e.target.value)}
-                  placeholder="/images/products/상품1.jpg 또는 https://..."
-                  className="w-full h-9 px-2.5 border border-[#D4CCC0]"
-                />
-              </label>
+              <div className="space-y-1.5">
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-[#756F67]">이미지 경로 또는 URL</span>
+                  <div className="flex items-center gap-2.5">
+                    <input
+                      value={prodImage}
+                      onChange={(e) => setProdImage(e.target.value)}
+                      placeholder="/images/products/상품1.jpg 또는 https://..."
+                      className="flex-1 h-9 px-2.5 border border-[#D4CCC0]"
+                    />
+                    {(() => {
+                      let previewSrc = '';
+                      try {
+                        previewSrc = sanitizeImageUrl(prodImage);
+                      } catch {
+                        previewSrc = '';
+                      }
+                      if (!previewSrc) return null;
+                      return (
+                        <div className="w-9 h-9 bg-[#F4F1EA] border border-[#EAE4DB] overflow-hidden shrink-0">
+                          <img
+                            src={previewSrc}
+                            alt="미리보기"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </label>
+                <p className="text-[11px] text-[#756F67]">
+                  <code className="font-mono">images/products/상품1.jpg</code>처럼 입력하면 자동으로{' '}
+                  <code className="font-mono">/images/products/상품1.jpg</code>로 저장됩니다. 새 이미지는{' '}
+                  <code className="font-mono">public/images/products/</code> 폴더에 넣고 배포해 주세요.
+                </p>
+              </div>
               <label className="block space-y-1">
                 <span className="text-[11px] text-[#756F67]">상품 설명</span>
                 <textarea
