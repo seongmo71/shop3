@@ -363,17 +363,24 @@ export default function App() {
 
   useEffect(() => {
     if (!authUser) return;
+    let navigated = false;
     try {
       const saved = sessionStorage.getItem('mung-shop-post-login-path');
       if (saved && saved.startsWith('/') && !saved.startsWith('//')) {
         sessionStorage.removeItem('mung-shop-post-login-path');
-        if (window.location.pathname !== saved) {
+        if (window.location.pathname !== saved || window.location.href.endsWith('#')) {
           window.history.replaceState({}, '', saved);
           setRoute(saved);
+          navigated = true;
         }
       }
     } catch {
       // ignore storage errors
+    }
+
+    if (!navigated && window.location.href.endsWith('#')) {
+      const cleanUrl = `${window.location.pathname}${window.location.search}`;
+      window.history.replaceState({}, '', cleanUrl);
     }
   }, [authUser]);
 

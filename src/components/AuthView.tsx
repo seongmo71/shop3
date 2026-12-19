@@ -12,6 +12,7 @@ interface AuthViewProps {
 }
 
 const POST_LOGIN_PATH_KEY = 'mung-shop-post-login-path';
+const FIXED_LOGIN_REDIRECT_URL = 'https://mung-deuktem.shop/';
 
 function consumePostLoginPath(): string {
   try {
@@ -45,7 +46,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          redirectTo: FIXED_LOGIN_REDIRECT_URL,
         },
       });
       if (error) {
@@ -102,7 +103,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
               full_name: name.trim(),
               name: name.trim(),
             },
-            emailRedirectTo: window.location.origin,
+            emailRedirectTo: FIXED_LOGIN_REDIRECT_URL,
           },
         });
         if (error) {
