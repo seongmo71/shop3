@@ -1050,7 +1050,7 @@ export default function App() {
                       </h1>
                     </div>
                     <div className="flex items-center gap-1 p-1 bg-[#EFECE5]">
-                      {(['전체', '사료', '간식', '영양제', '용품'] as const).map((tabName) => {
+                      {(['전체', '사료', '간식', '위생', '놀이','의류'] as const).map((tabName) => {
                         const active =
                           (!catParam && tabName === '전체') || catParam === tabName;
                         return (

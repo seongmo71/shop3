@@ -4,7 +4,7 @@ export const WON_PER_POINT = 10;
 
 export const HERO_IMAGE = '/src/assets/images/hero_dogs_walk_1797577841342.jpg';
 export const GUIDE_FEATURED_IMAGE = '/src/assets/images/guide_summer_dog_1797577843438.jpg';
-
+//메뉴추가
 export const categories: Category[] = [
   {
     name: '사료',
