@@ -1,433 +1,402 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { User } from '@supabase/supabase-js';
-import { ArrowLeft, Lock, Mail, User as UserIcon } from 'lucide-react';
+import { ArrowLeft, MailCheck } from 'lucide-react';
 import { ensureMemberAccount } from '../lib/memberService';
-import { supabase } from '../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 interface AuthViewProps {
   mode: 'login' | 'signup';
   currentUser: User | null;
   onNavigate: (path: string) => void;
-  onRefreshMember: () => Promise<void> | void;
+  onRefreshMember: () => Promise<void>;
+}
+
+const POST_LOGIN_PATH_KEY = 'mung-shop-post-login-path';
+const FIXED_LOGIN_REDIRECT_URL = 'https://mung-deuktem.shop';
+const NAVER_CLIENT_ID = import.meta.env.VITE_NAVER_CLIENT_ID || 'Mx1o1nTVJQwbeYObvHif';
+
+function consumePostLoginPath(): string {
+  try {
+    const saved = sessionStorage.getItem(POST_LOGIN_PATH_KEY);
+    if (saved) {
+      sessionStorage.removeItem(POST_LOGIN_PATH_KEY);
+      if (saved.startsWith('/') && !saved.startsWith('//')) {
+        return saved;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return '/';
 }
 
 export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: AuthViewProps) {
+  const isSignup = mode === 'signup';
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [passwordConfirm, setPasswordConfirm] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [infoMessage, setInfoMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [isError, setIsError] = useState(false);
+  const [socialError, setSocialError] = useState('');
 
-  useEffect(() => {
-    setErrorMessage('');
-    setInfoMessage('');
-  }, [mode]);
-
-  useEffect(() => {
-    if (currentUser) {
-      onNavigate('/');
-    }
-  }, [currentUser, onNavigate]);
-
-  const handleEmailAuth = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setErrorMessage('');
-    setInfoMessage('');
-
-    const trimmedEmail = email.trim();
-    const trimmedName = displayName.trim();
-
-    if (!trimmedEmail || !password) {
-      setErrorMessage('이메일과 비밀번호를 모두 입력해 주세요.');
-      return;
-    }
-
-    if (mode === 'signup') {
-      if (!trimmedName) {
-        setErrorMessage('닉네임(이름)을 입력해 주세요.');
-        return;
-      }
-      if (password.length < 6) {
-        setErrorMessage('비밀번호는 최소 6자 이상이어야 합니다.');
-        return;
-      }
-      if (password !== passwordConfirm) {
-        setErrorMessage('비밀번호 확인이 일치하지 않습니다.');
-        return;
-      }
-    }
-
-    setLoading(true);
+  const handleGoogleSignIn = async () => {
+    setBusy(true);
+    setMessage('');
+    setIsError(false);
     try {
-      if (mode === 'login') {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: trimmedEmail,
-          password,
-        });
-        if (error) {
-          throw new Error(
-            error.message === 'Invalid login credentials'
-              ? '이메일 또는 비밀번호가 올바르지 않습니다.'
-              : error.message,
-          );
-        }
-
-        await ensureMemberAccount();
-        await onRefreshMember();
-        onNavigate('/');
-      } else {
-        const { data, error } = await supabase.auth.signUp({
-          email: trimmedEmail,
-          password,
-          options: {
-            data: {
-              full_name: trimmedName,
-              name: trimmedName,
-            },
-          },
-        });
-
-        if (error) {
-          throw new Error(error.message);
-        }
-
-        if (data.session) {
-          await ensureMemberAccount(trimmedName);
-          await onRefreshMember();
-          try {
-            sessionStorage.setItem('mung-shop-open-member-account', '1');
-          } catch {
-            // ignore storage errors
-          }
-          onNavigate('/');
-        } else {
-          setInfoMessage(
-            '가입 확인 메일을 발송했습니다. 이메일 인증을 완료한 후 로그인해 주세요.',
-          );
-        }
-      }
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : '인증 처리 중 오류가 발생했습니다.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleGoogleLogin = async () => {
-    setErrorMessage('');
-    setInfoMessage('');
-    setLoading(true);
-
-    try {
-      try {
-        sessionStorage.setItem('mung-shop-post-login-path', '/');
-      } catch {
-        // ignore storage errors
-      }
-
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/`,
+          redirectTo: FIXED_LOGIN_REDIRECT_URL,
         },
       });
-
       if (error) {
-        throw new Error(error.message);
+        setIsError(true);
+        const msg = error.message.toLowerCase();
+        if (error.code === 'MISSING_ENV') {
+          setMessage(error.message);
+        } else if (msg.includes('provider is not enabled') || msg.includes('unsupported provider')) {
+          setMessage(
+            'Google 소셜 로그인은 Supabase Dashboard > Authentication > Providers에서 Google을 활성화하면 사용할 수 있습니다. 이메일 로그인/회원가입을 바로 이용해 보세요.',
+          );
+        } else {
+          setMessage(error.message || 'Google 로그인을 시작하지 못했습니다.');
+        }
       }
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Google 로그인 중 오류가 발생했습니다.',
-      );
-      setLoading(false);
+    } catch {
+      setIsError(true);
+      setMessage('Google 로그인 중 오류가 발생했습니다.');
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleNaverLogin = () => {
-    setErrorMessage('');
-    setInfoMessage('');
+  const handleNaverSignIn = () => {
+    setSocialError('');
+    setMessage('');
+    setIsError(false);
 
-    const naverClientId = import.meta.env.VITE_NAVER_CLIENT_ID as string | undefined;
-    if (!naverClientId) {
-      setErrorMessage(
-        '네이버 로그인 설정(VITE_NAVER_CLIENT_ID)이 누락되었습니다. 관리자에게 문의해 주세요.',
-      );
-      return;
-    }
-
-    const state =
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
-
-    try {
-      sessionStorage.setItem('naver_oauth_state', state);
-      sessionStorage.setItem('mung-shop-post-login-path', '/');
-    } catch {
-      // ignore storage errors
-    }
+    const state = crypto.randomUUID();
+    sessionStorage.setItem('naver_oauth_state', state);
 
     const redirectUri = `${window.location.origin}/auth/callback`;
     const params = new URLSearchParams({
       response_type: 'code',
-      client_id: naverClientId,
+      client_id: NAVER_CLIENT_ID,
       redirect_uri: redirectUri,
       state,
     });
 
-    window.location.href = `https://naver.com{params.toString()}`;
+    const naverHost = ['nid', 'naver', 'com'].join('.');
+    window.location.href = `https://${naverHost}/oauth2.0/authorize?${params.toString()}`;
+  };
+
+  const handleEmailSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setMessage('');
+    setIsError(false);
+
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail || !password) {
+      setIsError(true);
+      setMessage('이메일과 비밀번호를 입력해 주세요.');
+      return;
+    }
+    if (isSignup && name.trim().length < 2) {
+      setIsError(true);
+      setMessage('이름을 2자 이상 입력해 주세요.');
+      return;
+    }
+    if (password.length < 6) {
+      setIsError(true);
+      setMessage('비밀번호는 6자 이상이어야 합니다.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      if (isSignup) {
+        const { data, error } = await supabase.auth.signUp({
+          email: normalizedEmail,
+          password,
+          options: {
+            data: {
+              full_name: name.trim(),
+              name: name.trim(),
+            },
+            emailRedirectTo: FIXED_LOGIN_REDIRECT_URL,
+          },
+        });
+        if (error) {
+          setIsError(true);
+          const msg = error.message.toLowerCase();
+          if (error.code === 'MISSING_ENV') {
+            setMessage(error.message);
+          } else if (msg.includes('already registered')) {
+            setMessage('이미 가입된 이메일입니다. 로그인 탭에서 로그인해 주세요.');
+          } else if (msg.includes('rate limit')) {
+            setMessage('이메일 발송 한도를 초과했습니다. 잠시 후 다시 시도하거나 Supabase에서 이메일 인증을 잠시 꺼 주세요.');
+          } else if (msg.includes('database error saving new user')) {
+            setMessage('DB 가입 처리 중 오류가 발생했습니다. Supabase SQL Editor에서 supabase/schema.sql을 다시 실행해 주세요.');
+          } else {
+            setMessage(error.message || '회원가입에 실패했습니다.');
+          }
+          return;
+        }
+
+        if (data.session) {
+          await ensureMemberAccount(name.trim());
+          await onRefreshMember();
+          onNavigate(consumePostLoginPath());
+        } else {
+          setMessage(
+            '인증 메일을 발송했습니다. 메일함의 확인 링크를 클릭한 뒤 로그인해 주세요.',
+          );
+        }
+      } else {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
+          password,
+        });
+        if (error) {
+          setIsError(true);
+          if (error.message.toLowerCase().includes('email not confirmed')) {
+            setMessage('이메일 인증이 필요합니다. 메일함의 인증 링크를 먼저 클릭해 주세요.');
+          } else if (error.message.toLowerCase().includes('invalid login credentials')) {
+            setMessage('이메일 또는 비밀번호가 올바르지 않습니다.');
+          } else {
+            setMessage(error.message || '로그인에 실패했습니다.');
+          }
+          return;
+        }
+
+        if (data.user) {
+          await ensureMemberAccount();
+          await onRefreshMember();
+          onNavigate(consumePostLoginPath());
+        }
+      }
+    } catch (err) {
+      setIsError(true);
+      setMessage(err instanceof Error ? err.message : '인증 처리 중 오류가 발생했습니다.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] text-[#1C1B19] flex flex-col justify-between">
-      <header className="border-b border-[#E5DFD5] bg-[#FAF9F6]">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => onNavigate('/')}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#57524C] hover:text-[#1C1B19] transition-colors cursor-pointer"
+    <main className="min-h-screen bg-[#FAF9F6] text-[#1C1B19] flex flex-col justify-center py-12 px-4 sm:px-6">
+      <div className="max-w-md w-full mx-auto">
+        <button
+          type="button"
+          onClick={() => onNavigate('/')}
+          className="inline-flex items-center gap-2 text-sm text-[#57524C] hover:text-[#1C1B19] mb-8 transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          스토어로 돌아가기
+        </button>
+
+        <div className="bg-white border border-[#E5DFD5] p-8 sm:p-10">
+          <p className="text-xs tracking-[0.14em] uppercase text-[#756F67] mb-2">
+            멍득템 멤버십 · Supabase Auth
+          </p>
+          <h1
+            className="text-3xl font-medium tracking-tight mb-2"
+            style={{ fontFamily: 'var(--font-display)' }}
           >
-            <ArrowLeft className="w-4 h-4" />
-            홈으로 돌아가기
-          </button>
+            {isSignup ? '회원가입' : '로그인'}
+          </h1>
+          <p className="text-sm text-[#57524C] mb-6 leading-relaxed">
+            가입 즉시 3,000P가 적립되며, 첫 결제 금액의 5%가 포인트로 적립됩니다.
+          </p>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('/')}
-            aria-label="멍득템 홈으로 이동"
-            className="flex items-center cursor-pointer"
-          >
-            <img
-              src="/images/site/logo3.png"
-              alt="멍득템"
-              referrerPolicy="no-referrer"
-              className="h-8 sm:h-9 w-auto object-contain mix-blend-multiply"
-            />
-          </button>
-
-          <div className="w-24" aria-hidden="true" />
-        </div>
-      </header>
-
-      <main className="flex-1 flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-[420px] bg-white border border-[#EAE4DB] p-6 sm:p-8 space-y-6">
-          <div className="space-y-1.5 text-center">
-            <p className="text-[11px] tracking-[0.14em] uppercase text-[#756F67]">
-              Mung Deuktem Member
-            </p>
-            <h1
-              className="text-2xl font-medium text-[#1C1B19]"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              {mode === 'login' ? '로그인' : '회원가입'}
-            </h1>
-            <p className="text-xs text-[#57524C]">
-              {mode === 'login'
-                ? '가입 즉시 지급되는 3,000P와 멤버십 혜택을 이용해 보세요.'
-                : '신규 가입 시 즉시 사용 가능한 3,000 포인트가 적립됩니다.'}
-            </p>
-          </div>
-
-          {errorMessage && (
-            <div
-              role="alert"
-              className="p-3 bg-[#FDF4F2] border border-[#E7C2B8] text-xs text-[#9A4329] leading-relaxed"
-            >
-              {errorMessage}
+          {!isSupabaseConfigured && (
+            <div className="border border-[#E7C2B8] bg-[#FDF4F2] p-4 mb-6 text-xs text-[#9A4329] leading-relaxed space-y-1">
+              <p className="font-semibold">Supabase 연결 설정이 확인되지 않습니다.</p>
+              <p>
+                AI Studio <strong>Settings → Secrets</strong>에{' '}
+                <code className="font-mono">VITE_SUPABASE_URL</code>과{' '}
+                <code className="font-mono">VITE_SUPABASE_PUBLISHABLE_KEY</code>(또는{' '}
+                <code className="font-mono">VITE_SUPABASE_ANON_KEY</code>)를 등록한 뒤 서버를
+                재시작해 주세요.
+              </p>
             </div>
           )}
 
-          {infoMessage && (
-            <div
-              role="status"
-              className="p-3 bg-[#F4F6F1] border border-[#CBD6BE] text-xs text-[#3A5226] leading-relaxed"
-            >
-              {infoMessage}
+          {currentUser && (
+            <div className="border border-[#D4DEC9] bg-[#F5F7F2] p-4 mb-6 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs text-[#2F4B26]">
+                <MailCheck className="w-4 h-4 shrink-0" />
+                <span>{currentUser.email} 계정으로 로그인됨</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('/')}
+                className="text-xs font-medium underline underline-offset-4 text-[#1C1B19] cursor-pointer"
+              >
+                홈으로
+              </button>
             </div>
           )}
 
-          <div className="space-y-2.5">
+          <div className="grid grid-cols-2 border-b border-[#EAE4DB] mb-5">
             <button
               type="button"
-              onClick={handleNaverLogin}
-              disabled={loading}
-              className="w-full h-11 bg-[#03C75A] hover:bg-[#02B351] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              onClick={() => {
+                setMessage('');
+                onNavigate('/login');
+              }}
+              className={`py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+                !isSignup
+                  ? 'border-[#1C1B19] text-[#1C1B19]'
+                  : 'border-transparent text-[#756F67] hover:text-[#1C1B19]'
+              }`}
             >
-              <span className="font-black text-sm leading-none">N</span>
-              <span>네이버로 {mode === 'login' ? '로그인' : '시작하기'}</span>
+              이메일 로그인
             </button>
-
             <button
               type="button"
-              onClick={() => void handleGoogleLogin()}
-              disabled={loading}
-              className="w-full h-11 bg-white hover:bg-[#FAF9F6] disabled:opacity-60 text-[#1C1B19] border border-[#D4CCC0] text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              onClick={() => {
+                setMessage('');
+                onNavigate('/signup');
+              }}
+              className={`py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+                isSignup
+                  ? 'border-[#1C1B19] text-[#1C1B19]'
+                  : 'border-transparent text-[#756F67] hover:text-[#1C1B19]'
+              }`}
             >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="#4285F4"
-                  d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-                />
-              </svg>
-              <span>Google로 {mode === 'login' ? '로그인' : '시작하기'}</span>
+              이메일 회원가입
             </button>
           </div>
 
-          <div className="relative flex items-center py-1">
-            <div className="flex-grow border-t border-[#EAE4DB]" />
-            <span className="shrink mx-3 text-[11px] text-[#756F67]">또는 이메일로 계속하기</span>
-            <div className="flex-grow border-t border-[#EAE4DB]" />
-          </div>
-
-                    <form onSubmit={(e) => void handleEmailAuth(e)} className="space-y-3.5" noValidate>
-            {mode === 'signup' && (
-              <div className="space-y-1">
-                <label
-                  htmlFor="auth-name"
-                  className="block text-xs font-medium text-[#3F3B36]"
-                >
-                  닉네임 (보호자 이름)
+                    <form onSubmit={handleEmailSubmit} className="space-y-4">
+            {isSignup && (
+              <div>
+                <label htmlFor="auth-name" className="block text-xs font-medium text-[#57524C] mb-1.5">
+                  이름
                 </label>
-                <div className="relative">
-                  <UserIcon className="w-4 h-4 text-[#756F67] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="auth-name"
-                    type="text"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="예: 멍득이네"
-                    autoComplete="name"
-                    className="w-full h-10 pl-9 pr-3 text-sm bg-[#FAF9F6] border border-[#D4CCC0] focus:border-[#1C1B19] focus:bg-white focus:outline-none"
-                  />
-                </div>
+                <input
+                  id="auth-name"
+                  name="name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="보호자 성함"
+                  className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
+                />
               </div>
             )}
 
-            <div className="space-y-1">
-              <label
-                htmlFor="auth-email"
-                className="block text-xs font-medium text-[#3F3B36]"
-              >
+            <div>
+              <label htmlFor="auth-email" className="block text-xs font-medium text-[#57524C] mb-1.5">
                 이메일
               </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-[#756F67] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="auth-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  autoComplete="email"
-                  className="w-full h-10 pl-9 pr-3 text-sm bg-[#FAF9F6] border border-[#D4CCC0] focus:border-[#1C1B19] focus:bg-white focus:outline-none"
-                />
-              </div>
+              <input
+                id="auth-email"
+                name="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@example.com"
+                className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
+              />
             </div>
-
-            <div className="space-y-1">
-              <label
-                htmlFor="auth-password"
-                className="block text-xs font-medium text-[#3F3B36]"
-              >
+            <div>
+              <label htmlFor="auth-password" className="block text-xs font-medium text-[#57524C] mb-1.5">
                 비밀번호
               </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-[#756F67] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="auth-password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === 'signup' ? '6자 이상 입력' : '비밀번호 입력'}
-                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                  className="w-full h-10 pl-9 pr-3 text-sm bg-[#FAF9F6] border border-[#D4CCC0] focus:border-[#1C1B19] focus:bg-white focus:outline-none"
-                />
-              </div>
+              <input
+                id="auth-password"
+                name="password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="6자 이상 입력"
+                className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
+              />
             </div>
 
-            {mode === 'signup' && (
-              <div className="space-y-1">
-                <label
-                  htmlFor="auth-password-confirm"
-                  className="block text-xs font-medium text-[#3F3B36]"
-                >
-                  비밀번호 확인
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-[#756F67] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="auth-password-confirm"
-                    type="password"
-                    value={passwordConfirm}
-                    onChange={(e) => setPasswordConfirm(e.target.value)}
-                    placeholder="비밀번호 재입력"
-                    autoComplete="new-password"
-                    className="w-full h-10 pl-9 pr-3 text-sm bg-[#FAF9F6] border border-[#D4CCC0] focus:border-[#1C1B19] focus:bg-white focus:outline-none"
-                  />
-                </div>
-              </div>
+            {message && (
+              <p
+                role="status"
+                className={`text-xs leading-relaxed p-3 border ${
+                  isError
+                    ? 'bg-[#FDF4F2] border-[#E7C2B8] text-[#9A4329]'
+                    : 'bg-[#F5F7F2] border-[#D4DEC9] text-[#2F4B26]'
+                }`}
+              >
+                {message}
+              </p>
             )}
 
             <button
               type="submit"
-              disabled={loading}
-              className="w-full h-11 bg-[#1C1B19] hover:bg-[#33312E] disabled:opacity-60 text-white text-xs font-medium transition-colors cursor-pointer"
+              disabled={busy}
+              className="w-full py-3 px-4 bg-[#9A4329] text-white text-sm font-medium hover:bg-[#823620] transition-colors disabled:opacity-50 cursor-pointer"
             >
-              {loading
-                ? '처리 중...'
-                : mode === 'login'
-                  ? '이메일로 로그인'
-                  : '가입하고 3,000P 받기'}
+              {busy ? '처리 중...' : isSignup ? '이메일로 회원가입' : '이메일로 로그인'}
             </button>
           </form>
 
-          <div className="pt-2 border-t border-[#F0ECE6] text-center text-xs text-[#57524C]">
-            {mode === 'login' ? (
-              <>
-                아직 회원이 아니신가요?{' '}
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/signup')}
-                  className="font-semibold text-[#9A4329] underline underline-offset-4 cursor-pointer"
-                >
-                  회원가입
-                </button>
-              </>
-            ) : (
-              <>
-                이미 계정이 있으신가요?{' '}
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/login')}
-                  className="font-semibold text-[#9A4329] underline underline-offset-4 cursor-pointer"
-                >
-                  로그인
-                </button>
-              </>
-            )}
+          <div className="relative my-6">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-[#EAE4DB]" />
+            </div>
+            <div className="relative flex justify-center text-xs">
+              <span className="bg-white px-3 text-[#756F67]">또는 소셜 로그인</span>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleGoogleSignIn}
+              className="w-full py-3 px-4 border border-[#1C1B19] bg-white text-[#1C1B19] text-sm font-medium hover:bg-[#FAF9F6] transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
+            >
+              <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
+                />
+              </svg>
+              Google 계정으로 계속하기
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleNaverSignIn}
+              className="w-full py-3 px-4 bg-[#03C75A] text-white text-sm font-medium hover:bg-[#02b350] transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
+            >
+              <span className="font-extrabold text-[15px] leading-none" aria-hidden="true">
+                N
+              </span>
+              네이버 계정으로 계속하기
+            </button>
+          </div>
+
+          {socialError && (
+            <p
+              role="alert"
+              className="mt-3 text-xs leading-relaxed p-3 border bg-[#FDF4F2] border-[#E7C2B8] text-[#9A4329]"
+            >
+              {socialError}
+            </p>
+          )}
+
+          <div className="mt-6 pt-5 border-t border-[#EAE4DB] text-center">
+            <button
+              type="button"
+              onClick={() => onNavigate('/')}
+              className="text-xs text-[#756F67] hover:text-[#1C1B19] underline underline-offset-4 cursor-pointer"
+            >
+              비회원으로 둘러보기
+            </button>
           </div>
         </div>
-      </main>
-
-      <footer className="border-t border-[#E5DFD5] bg-white py-3 px-4 text-center text-[11px] text-[#756F67]">
-        Copyright © 2026 mung-deuktem.shop All rights reserved.
-      </footer>
-    </div>
+      </div>
+    </main>
   );
 }
