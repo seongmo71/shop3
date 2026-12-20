@@ -1,8 +1,7 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import { ArrowLeft, MailCheck } from 'lucide-react';
 import { ensureMemberAccount } from '../lib/memberService';
-import { isTrustedOAuthOrigin } from '../lib/oauthOrigin';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 interface AuthViewProps {
@@ -13,7 +12,8 @@ interface AuthViewProps {
 }
 
 const POST_LOGIN_PATH_KEY = 'mung-shop-post-login-path';
-const FIXED_LOGIN_REDIRECT_URL = 'https://mung-deuktem.shop/';
+const FIXED_LOGIN_REDIRECT_URL = 'https://mung-deuktem.shop';
+const NAVER_CLIENT_ID = import.meta.env.VITE_NAVER_CLIENT_ID || 'Mx1o1nTVJQwbeYObvHif';
 
 function consumePostLoginPath(): string {
   try {
@@ -39,94 +39,6 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
   const [socialError, setSocialError] = useState('');
-  const [readyNaverUrl, setReadyNaverUrl] = useState('');
-  const popupRef = useRef<Window | null>(null);
-  const pollTimerRef = useRef<number | null>(null);
-
-  const stopPolling = useCallback(() => {
-    if (pollTimerRef.current !== null) {
-      window.clearInterval(pollTimerRef.current);
-      pollTimerRef.current = null;
-    }
-  }, []);
-
-  const completeNaverExchange = useCallback(async () => {
-    try {
-      const exchangeRes = await fetch('/api/auth/naver/exchange', {
-        method: 'POST',
-        credentials: 'include',
-      });
-      const exchangeData = (await exchangeRes.json()) as {
-        tokenHash?: string;
-        displayName?: string;
-        phone?: string;
-        error?: string;
-      };
-      if (!exchangeRes.ok || !exchangeData.tokenHash) {
-        throw new Error(exchangeData.error || '네이버 로그인 세션을 확인하지 못했습니다.');
-      }
-
-      const { data: verifyData, error } = await supabase.auth.verifyOtp({
-        token_hash: exchangeData.tokenHash,
-        type: 'magiclink',
-      });
-      if (error) {
-        throw new Error(error.message || 'Supabase 세션 연결에 실패했습니다.');
-      }
-
-      try {
-        sessionStorage.setItem('mung-shop-open-member-account', '1');
-      } catch {
-        // ignore storage errors
-      }
-
-      await ensureMemberAccount(exchangeData.displayName);
-      if (exchangeData.phone && verifyData.user) {
-        const { syncOAuthContactPhone } = await import('../lib/memberService');
-        await syncOAuthContactPhone(
-          verifyData.user.id,
-          verifyData.user.email || '',
-          exchangeData.phone,
-        );
-      }
-      await onRefreshMember();
-      onNavigate(consumePostLoginPath());
-    } catch (err) {
-      setIsError(true);
-      setMessage(err instanceof Error ? err.message : '네이버 로그인 완료 처리 중 오류가 발생했습니다.');
-    } finally {
-      setBusy(false);
-    }
-  }, [onNavigate, onRefreshMember]);
-
-  useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      if (!isTrustedOAuthOrigin(event.origin)) return;
-      if (!popupRef.current || event.source !== popupRef.current) return;
-      if (event.data?.type === 'OAUTH_AUTH_SUCCESS') {
-        stopPolling();
-        popupRef.current = null;
-        void completeNaverExchange();
-      } else if (event.data?.type === 'OAUTH_AUTH_ERROR') {
-        stopPolling();
-        popupRef.current = null;
-        setBusy(false);
-        const errText =
-          typeof event.data?.error === 'string' && event.data.error
-            ? event.data.error
-            : '네이버 로그인에 실패했습니다.';
-        setIsError(true);
-        setMessage(errText);
-        setSocialError(errText);
-      }
-    };
-
-    window.addEventListener('message', handleMessage);
-    return () => {
-      window.removeEventListener('message', handleMessage);
-      stopPolling();
-    };
-  }, [completeNaverExchange, stopPolling]);
 
   const handleGoogleSignIn = async () => {
     setBusy(true);
@@ -160,83 +72,24 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
     }
   };
 
-  const openNaverPopup = useCallback(
-    (naverUrl: string): boolean => {
-      const popup = window.open(naverUrl, 'naver_oauth_popup', 'width=560,height=680');
-      if (!popup) {
-        return false;
-      }
-
-      setReadyNaverUrl('');
-      setSocialError('');
-      setBusy(true);
-      popupRef.current = popup;
-      stopPolling();
-      pollTimerRef.current = window.setInterval(async () => {
-        if (!popup.closed) return;
-        stopPolling();
-        popupRef.current = null;
-        try {
-          const statusRes = await fetch('/api/auth/naver/status', { credentials: 'include' });
-          if (statusRes.ok) {
-            const statusData = (await statusRes.json()) as { pending?: boolean };
-            if (statusData.pending) {
-              await completeNaverExchange();
-              return;
-            }
-          }
-        } catch {
-          // ignore transient status errors when popup is manually closed
-        }
-        setBusy(false);
-      }, 500);
-      return true;
-    },
-    [completeNaverExchange, stopPolling],
-  );
-
-  const handleNaverSignIn = async () => {
-    setBusy(true);
-    setMessage('');
+  const handleNaverSignIn = () => {
     setSocialError('');
-    setReadyNaverUrl('');
+    setMessage('');
     setIsError(false);
 
-    try {
-      const response = await fetch('/api/auth/naver/url', {
-        credentials: 'include',
-        cache: 'no-store',
-      });
-      const contentType = response.headers.get('content-type') || '';
-      if (!contentType.includes('application/json')) {
-        throw new Error(
-          '현재 배포 환경에서는 네이버 로그인 서버(/api/auth/naver/url)가 연결되지 않았습니다. 개발/서버 환경에서 이용해 주세요.',
-        );
-      }
-      const data = (await response.json()) as { url?: string; error?: string };
-      if (!response.ok || !data.url) {
-        throw new Error(data.error || '네이버 로그인 주소를 불러오지 못했습니다.');
-      }
+    const state = crypto.randomUUID();
+    sessionStorage.setItem('naver_oauth_state', state);
 
-      const parsedUrl = new URL(data.url);
-      if (parsedUrl.origin !== 'https://nid.naver.com') {
-        throw new Error('올바르지 않은 네이버 인증 주소입니다.');
-      }
+    const redirectUri = `${window.location.origin}/auth/callback`;
+    const params = new URLSearchParams({
+      response_type: 'code',
+      client_id: NAVER_CLIENT_ID,
+      redirect_uri: redirectUri,
+      state,
+    });
 
-      const safeUrl = parsedUrl.toString();
-      const opened = openNaverPopup(safeUrl);
-      if (!opened) {
-        setBusy(false);
-        setReadyNaverUrl(safeUrl);
-        setIsError(true);
-        setSocialError('브라우저가 팝업을 차단했습니다. 아래 버튼으로 네이버 로그인 창을 직접 열어 주세요.');
-      }
-    } catch (err) {
-      setBusy(false);
-      const errMsg = err instanceof Error ? err.message : '네이버 로그인을 시작하지 못했습니다.';
-      setIsError(true);
-      setSocialError(errMsg);
-    }
+    const naverHost = ['nid', 'naver', 'com'].join('.');
+    window.location.href = `https://${naverHost}/oauth2.0/authorize?${params.toString()}`;
   };
 
   const handleEmailSubmit = async (event: FormEvent) => {
@@ -418,7 +271,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
             </button>
           </div>
 
-          <form onSubmit={handleEmailSubmit} className="space-y-4">
+                    <form onSubmit={handleEmailSubmit} className="space-y-4">
             {isSignup && (
               <div>
                 <label htmlFor="auth-name" className="block text-xs font-medium text-[#57524C] mb-1.5">
@@ -435,6 +288,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
                 />
               </div>
             )}
+
             <div>
               <label htmlFor="auth-email" className="block text-xs font-medium text-[#57524C] mb-1.5">
                 이메일
@@ -522,19 +376,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
               네이버 계정으로 계속하기
             </button>
           </div>
-          {readyNaverUrl && (
-            <button
-              type="button"
-              onClick={() => {
-                if (!openNaverPopup(readyNaverUrl)) {
-                  setSocialError('브라우저 설정에서 이 사이트의 팝업을 허용한 뒤 다시 눌러 주세요.');
-                }
-              }}
-              className="mt-2.5 w-full py-2.5 px-4 border border-[#03C75A] bg-[#F2FBF5] text-[#02873D] text-xs font-semibold hover:bg-[#E5F7EC] transition-colors cursor-pointer"
-            >
-              네이버 로그인 창 직접 열기
-            </button>
-          )}
+
           {socialError && (
             <p
               role="alert"
@@ -543,9 +385,6 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
               {socialError}
             </p>
           )}
-          <p className="mt-2.5 text-[11px] text-[#756F67] text-center leading-relaxed">
-            네이버 로그인은 팝업 창으로 진행됩니다. 팝업 차단 해제 후 이용해 주세요.
-          </p>
 
           <div className="mt-6 pt-5 border-t border-[#EAE4DB] text-center">
             <button

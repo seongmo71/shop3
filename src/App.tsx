@@ -652,6 +652,23 @@ export default function App() {
     [authUser],
   );
 
+  // ▼▼▼ 바로 이 자리에 추가하세요 (약 428번째 줄) ▼▼▼
+  if (pathname === '/auth/callback') {
+    return (
+      <NaverCallbackHandler
+        onComplete={async () => {
+          await refreshMemberData();
+          navigate('/');
+        }}
+        onError={(errMsg) => {
+          showToast(errMsg);
+          navigate('/login');
+        }}
+      />
+    );
+  }
+  // ▲▲▲ 여기까지 추가 ▲▲▲
+
   if (pathname === '/login' || pathname === '/signup') {
     return (
       <AuthView
@@ -1548,6 +1565,78 @@ export default function App() {
         onSelectPolicy={setPolicyModal}
         onClose={() => setPolicyModal(null)}
       />
+    </div>
+  );
+}
+function NaverCallbackHandler({
+  onComplete,
+  onError,
+}: {
+  onComplete: () => Promise<void>;
+  onError: (msg: string) => void;
+}) {
+  const ranRef = useRef(false);
+
+  useEffect(() => {
+    if (ranRef.current) return;
+    ranRef.current = true;
+
+    const processCallback = async () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const code = params.get('code');
+        const state = params.get('state');
+        const savedState = sessionStorage.getItem('naver_oauth_state');
+        sessionStorage.removeItem('naver_oauth_state');
+
+        if (!code || !state) {
+          throw new Error('네이버 인증 코드가 전달되지 않았습니다.');
+        }
+        if (savedState && savedState !== state) {
+          throw new Error('보안 상태값(state)이 일치하지 않습니다.');
+        }
+
+        const { data, error } = await supabase.functions.invoke('naver-auth', {
+          body: { code, state },
+        });
+
+        if (error || !data?.hashed_token) {
+          throw new Error(data?.error || error?.message || '네이버 토큰 교환에 실패했습니다.');
+        }
+
+        const { data: verifyData, error: verifyError } = await supabase.auth.verifyOtp({
+          token_hash: data.hashed_token,
+          type: 'magiclink',
+        });
+
+        if (verifyError) {
+          throw new Error(verifyError.message);
+        }
+
+        const displayName = data.user?.name || data.user?.nickname;
+        await ensureMemberAccount(displayName);
+
+        if (data.user?.mobile && verifyData.user) {
+          await syncOAuthContactPhone(
+            verifyData.user.id,
+            verifyData.user.email || '',
+            data.user.mobile,
+          );
+        }
+
+        await onComplete();
+      } catch (err) {
+        onError(err instanceof Error ? err.message : '네이버 로그인 처리 중 오류가 발생했습니다.');
+      }
+    };
+
+    void processCallback();
+  }, [onComplete, onError]);
+
+  return (
+    <div className="min-h-screen bg-[#FAF9F6] flex flex-col items-center justify-center p-6 text-center">
+      <p className="text-sm font-medium text-[#1C1B19]">네이버 계정으로 로그인 중입니다...</p>
+      <p className="text-xs text-[#756F67] mt-1">잠시만 기다려 주세요.</p>
     </div>
   );
 }
