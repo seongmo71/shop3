@@ -73,9 +73,11 @@ export interface OrderItemRecord {
   quantity: number;
 }
 
+export type ProductCategory = '사료' | '간식' | '위생' | '놀이' | '의류';
+
 export interface Product {
   id: number;
-  category: '사료' | '간식';
+  category: ProductCategory;
   name: string;
   option: string;
   price: number;
@@ -88,8 +90,7 @@ export interface Product {
 }
 //메뉴추가
 export interface Category {
-  name:  '사료' | '간식' | '위생' |'놀이' |'의류';
-        
+  name: ProductCategory;
   sub: string;
   image: string;
 }

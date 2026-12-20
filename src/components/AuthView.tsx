@@ -15,6 +15,29 @@ const POST_LOGIN_PATH_KEY = 'mung-shop-post-login-path';
 const FIXED_LOGIN_REDIRECT_URL = 'https://mung-deuktem.shop';
 const NAVER_CLIENT_ID = import.meta.env.VITE_NAVER_CLIENT_ID || 'Mx1o1nTVJQwbeYObvHif';
 
+export function startNaverOAuth(postLoginPath?: string): void {
+  if (postLoginPath && postLoginPath.startsWith('/') && !postLoginPath.startsWith('//')) {
+    try {
+      sessionStorage.setItem(POST_LOGIN_PATH_KEY, postLoginPath);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  const state = crypto.randomUUID();
+  sessionStorage.setItem('naver_oauth_state', state);
+
+  const redirectUri = `${window.location.origin}/auth/callback`;
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id: NAVER_CLIENT_ID,
+    redirect_uri: redirectUri,
+    state,
+  });
+
+  const naverHost = ['nid', 'naver', 'com'].join('.');
+  window.location.href = `https://${naverHost}/oauth2.0/authorize?${params.toString()}`;
+}
+
 function consumePostLoginPath(): string {
   try {
     const saved = sessionStorage.getItem(POST_LOGIN_PATH_KEY);
@@ -76,20 +99,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
     setSocialError('');
     setMessage('');
     setIsError(false);
-
-    const state = crypto.randomUUID();
-    sessionStorage.setItem('naver_oauth_state', state);
-
-    const redirectUri = `${window.location.origin}/auth/callback`;
-    const params = new URLSearchParams({
-      response_type: 'code',
-      client_id: NAVER_CLIENT_ID,
-      redirect_uri: redirectUri,
-      state,
-    });
-
-    const naverHost = ['nid', 'naver', 'com'].join('.');
-    window.location.href = `https://${naverHost}/oauth2.0/authorize?${params.toString()}`;
+    startNaverOAuth();
   };
 
   const handleEmailSubmit = async (event: FormEvent) => {

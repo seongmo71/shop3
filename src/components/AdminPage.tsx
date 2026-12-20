@@ -36,9 +36,11 @@ import {
   OrderItemRecord,
   OrderRecord,
   OrderStatus,
+  ProductCategory,
   QnaRecord,
   UserProfile,
 } from '../types';
+import { startNaverOAuth } from './AuthView';
 
 type AdminTab = 'dashboard' | 'orders' | 'products' | 'members' | 'support';
 
@@ -115,7 +117,7 @@ export function AdminPage({
 
   // Products form state
   const [editingProductId, setEditingProductId] = useState<number | 'new' | null>(null);
-  const [prodCategory, setProdCategory] = useState<'사료' | '간식'>('사료');
+  const [prodCategory, setProdCategory] = useState<ProductCategory>('사료');
   const [prodName, setProdName] = useState('');
   const [prodOption, setProdOption] = useState('');
   const [prodPrice, setProdPrice] = useState('');
@@ -478,28 +480,40 @@ export function AdminPage({
               스토어 관리 페이지는 관리자 권한이 부여된 계정으로 로그인해야 접근할 수 있습니다.
             </p>
           </div>
-          <div className="flex justify-center gap-2.5 pt-2">
+          <div className="flex flex-col gap-2.5 pt-2">
             <button
               type="button"
-              onClick={() => {
-                try {
-                  sessionStorage.setItem('mung-shop-post-login-path', '/admin');
-                } catch {
-                  // ignore storage errors
-                }
-                onNavigate('/login');
-              }}
-              className="px-5 py-2.5 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] cursor-pointer"
+              onClick={() => startNaverOAuth('/admin')}
+              className="w-full py-2.5 px-4 bg-[#03C75A] text-white text-xs font-medium hover:bg-[#02b350] transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
-              로그인하기
+              <span className="font-extrabold text-[13px] leading-none" aria-hidden="true">
+                N
+              </span>
+              네이버 계정으로 로그인
             </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('/')}
-              className="px-5 py-2.5 border border-[#D4CCC0] text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
-            >
-              홈으로
-            </button>
+            <div className="flex justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    sessionStorage.setItem('mung-shop-post-login-path', '/admin');
+                  } catch {
+                    // ignore storage errors
+                  }
+                  onNavigate('/login');
+                }}
+                className="flex-1 px-5 py-2.5 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] cursor-pointer"
+              >
+                다른 계정으로 로그인
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('/')}
+                className="px-5 py-2.5 border border-[#D4CCC0] text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
+              >
+                홈으로
+              </button>
+            </div>
           </div>
         </div>
       </section>
@@ -952,9 +966,7 @@ export function AdminPage({
                   <span className="text-[11px] text-[#756F67]">카테고리</span>
                   <select
                     value={prodCategory}
-                    onChange={(e) =>
-                      setProdCategory(e.target.value as '사료' | '간식' | '위생' | '놀이' | '의류')
-                    }
+                    onChange={(e) => setProdCategory(e.target.value as ProductCategory)}
                     className="w-full h-9 px-2.5 bg-white border border-[#D4CCC0]"
                   >
                     <option value="사료">사료</option>
@@ -1030,7 +1042,7 @@ export function AdminPage({
                     <input
                       value={prodImage}
                       onChange={(e) => setProdImage(e.target.value)}
-                      placeholder="/images/products/상품1.jpg 또는 https://..."
+                      placeholder="public\images\products\snack1.jpg 또는 https://..."
                       className="flex-1 h-9 px-2.5 border border-[#D4CCC0]"
                     />
                     {(() => {
@@ -1055,9 +1067,9 @@ export function AdminPage({
                   </div>
                 </label>
                 <p className="text-[11px] text-[#756F67]">
-                  <code className="font-mono">images/products/상품1.jpg</code>처럼 입력하면 자동으로{' '}
-                  <code className="font-mono">/images/products/상품1.jpg</code>로 저장됩니다. 새 이미지는{' '}
-                  <code className="font-mono">public/images/products/</code> 폴더에 넣고 배포해 주세요.
+                  <code className="font-mono">public\images\products\snack1.jpg</code> 또는{' '}
+                  <code className="font-mono">images/products/snack1.jpg</code>처럼 입력하면 자동으로{' '}
+                  <code className="font-mono">/images/products/snack1.jpg</code>로 저장됩니다.
                 </p>
               </div>
               <label className="block space-y-1">
@@ -1124,6 +1136,11 @@ export function AdminPage({
                         >
                           {product.isActive ? '판매중' : '숨김'}
                         </span>
+                        {product.badge && (
+                          <span className="px-1.5 py-0.5 border border-[#E7C2B8] bg-[#FDF4F2] text-[#9A4329] text-[10px] font-medium">
+                            {product.badge}
+                          </span>
+                        )}
                       </div>
                       <p className="text-[#57524C]">
                         {product.category} · {product.option || '-'}

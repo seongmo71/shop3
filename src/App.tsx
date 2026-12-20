@@ -16,8 +16,6 @@ import { AdminPage } from './components/AdminPage';
 import { SupportPage } from './components/SupportPage';
 import {
   careGuides,
-  categories,
-  HERO_IMAGE,
   products as defaultProducts,
   tierMetadata,
 } from './data/catalog';
@@ -102,6 +100,7 @@ function ProductCard({
   onOrderProduct,
   onAddToCart,
   onOpenProduct,
+  compact = false,
 }: {
   product: Product;
   isLiked: boolean;
@@ -109,6 +108,7 @@ function ProductCard({
   onOrderProduct: (product: Product) => void;
   onAddToCart: (product: Product) => void;
   onOpenProduct: (id: number) => void;
+  compact?: boolean;
 }) {
   return (
     <article
@@ -123,7 +123,7 @@ function ProductCard({
       }}
       className="group cursor-pointer flex flex-col border border-[#EAE4DB] bg-white transition-transform duration-200 hover:-translate-y-0.5"
     >
-      <div className="relative aspect-[4/3] bg-[#F4F1EA] overflow-hidden">
+      <div className={`relative bg-[#F4F1EA] overflow-hidden ${compact ? 'aspect-square' : 'aspect-[4/3]'}`}>
         <ProductImage
           src={product.image}
           alt={product.name}
@@ -136,43 +136,57 @@ function ProductCard({
             onToggleLike(product.id);
           }}
           aria-label={isLiked ? '찜 해제' : '찜하기'}
-          className="absolute top-3 right-3 w-10 h-10 bg-white/90 flex items-center justify-center text-[#1C1B19] hover:bg-white transition-colors cursor-pointer"
+          className={`absolute bg-white/90 flex items-center justify-center text-[#1C1B19] hover:bg-white transition-colors cursor-pointer ${
+            compact ? 'top-2 right-2 w-8 h-8' : 'top-3 right-3 w-10 h-10'
+          }`}
         >
-          <Heart className={`w-4 h-4 ${isLiked ? 'fill-[#9A4329] text-[#9A4329]' : ''}`} />
+          <Heart className={`${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} ${isLiked ? 'fill-[#9A4329] text-[#9A4329]' : ''}`} />
         </button>
       </div>
 
-      <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+      <div className={`flex-1 flex flex-col justify-between ${compact ? 'p-3 space-y-2.5' : 'p-5 space-y-4'}`}>
         <div>
-          <div className="flex items-center justify-between gap-2 text-xs text-[#756F67] mb-1.5">
-            <span>
-              {product.category} · {product.option}
+          <div className={`flex items-center justify-between gap-1.5 text-[#756F67] ${compact ? 'text-[11px] mb-1' : 'text-xs mb-1.5'}`}>
+            <span className="truncate">
+              {product.category}
+              {!compact && product.option ? ` · ${product.option}` : ''}
             </span>
-            <span className="font-medium text-[#9A4329]">{product.badge}</span>
+            {product.badge && (
+              <span className="font-medium text-[#9A4329] shrink-0">{product.badge}</span>
+            )}
           </div>
-          <h3 className="text-base font-semibold text-[#1C1B19] leading-snug">{product.name}</h3>
-          <p className="text-xs text-[#756F67] mt-1 tabular-nums">
+          <h3 className={`font-semibold text-[#1C1B19] leading-snug ${compact ? 'text-[13px] line-clamp-2' : 'text-base'}`}>
+            {product.name}
+          </h3>
+          {compact && product.option && (
+            <p className="text-[11px] text-[#756F67] mt-0.5 truncate">{product.option}</p>
+          )}
+          <p className={`text-[#756F67] mt-1 tabular-nums ${compact ? 'text-[11px]' : 'text-xs'}`}>
             ★ {product.rating} · 리뷰 {product.reviews}
           </p>
         </div>
 
-        <div className="pt-3 border-t border-[#F0ECE6] space-y-3">
-          <div className="flex items-baseline gap-2 tabular-nums">
-            <strong className="text-[15px] font-semibold text-[#1C1B19]">
+        <div className={`border-t border-[#F0ECE6] ${compact ? 'pt-2 space-y-2' : 'pt-3 space-y-3'}`}>
+          <div className="flex items-baseline gap-1.5 tabular-nums flex-wrap">
+            <strong className={`font-semibold text-[#1C1B19] ${compact ? 'text-[13px]' : 'text-[15px]'}`}>
               {product.price.toLocaleString()}원
             </strong>
             {product.oldPrice && (
-              <del className="text-xs text-[#9B948B]">{product.oldPrice.toLocaleString()}원</del>
+              <del className={`text-[#9B948B] ${compact ? 'text-[11px]' : 'text-xs'}`}>
+                {product.oldPrice.toLocaleString()}원
+              </del>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className={`grid grid-cols-2 ${compact ? 'gap-1.5' : 'gap-2'}`}>
             <button
               type="button"
               onClick={(event) => {
                 event.stopPropagation();
                 onOrderProduct(product);
               }}
-              className="py-2 bg-[#9A4329] text-white text-xs font-medium hover:bg-[#823620] transition-colors whitespace-nowrap cursor-pointer"
+              className={`bg-[#9A4329] text-white font-medium hover:bg-[#823620] transition-colors whitespace-nowrap cursor-pointer ${
+                compact ? 'py-1.5 text-[11px]' : 'py-2 text-xs'
+              }`}
             >
               주문
             </button>
@@ -182,9 +196,11 @@ function ProductCard({
                 event.stopPropagation();
                 onAddToCart(product);
               }}
-              className="py-2 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] transition-colors whitespace-nowrap cursor-pointer"
+              className={`bg-[#1C1B19] text-white font-medium hover:bg-[#33312E] transition-colors whitespace-nowrap cursor-pointer ${
+                compact ? 'py-1.5 text-[11px]' : 'py-2 text-xs'
+              }`}
             >
-              장바구니 담기
+              {compact ? '담기' : '장바구니 담기'}
             </button>
           </div>
         </div>
@@ -213,7 +229,6 @@ export default function App() {
   //메뉴추가1
   const prevCartUserIdRef = useRef<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
-  const [filter, setFilter] = useState<'전체' | '사료' | '간식' | '위생' |'놀이' |'의류'>('전체');
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -232,7 +247,6 @@ export default function App() {
   } | null>(null);
   const [orderError, setOrderError] = useState('');
   const [pointsToUse, setPointsToUse] = useState(0);
-  const [promoVisible, setPromoVisible] = useState(true);
   const [toastMessage, setToastMessage] = useState('');
 
   const [shippingForm, setShippingForm] = useState<ShippingForm>({
@@ -279,13 +293,23 @@ export default function App() {
 
   const refreshCatalogProducts = useCallback(async () => {
     const remoteProducts = await fetchActiveProducts();
-    if (remoteProducts && remoteProducts.length > 0) {
+    if (remoteProducts !== null) {
       setProducts(remoteProducts);
     }
   }, []);
 
   useEffect(() => {
     void refreshCatalogProducts();
+  }, [refreshCatalogProducts]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshCatalogProducts();
+      }
+    };
+    window.addEventListener('visibilitychange', onVisibilityChange);
+    return () => window.removeEventListener('visibilitychange', onVisibilityChange);
   }, [refreshCatalogProducts]);
 
   const refreshMemberData = useCallback(async (userArg?: User | null) => {
@@ -472,6 +496,15 @@ export default function App() {
   const urlObj = useMemo(() => new URL(route, 'https://mung-deuktem.local'), [route]);
   const pathname = urlObj.pathname;
   const searchParams = urlObj.searchParams;
+  const prevCatalogPathRef = useRef(pathname);
+
+  useEffect(() => {
+    if (prevCatalogPathRef.current === pathname) return;
+    prevCatalogPathRef.current = pathname;
+    if (pathname === '/' || pathname === '/shop' || pathname === '/benefit') {
+      void refreshCatalogProducts();
+    }
+  }, [pathname, refreshCatalogProducts]);
 
   const isAuthenticatedMember = Boolean(authReady && authUser && schemaReady && profile);
   const likedIds = isAuthenticatedMember ? memberLikes : guestLikes;
@@ -561,14 +594,10 @@ export default function App() {
 
   const visibleProducts = useMemo(() => {
     return products.filter((product) => {
-      // 관리자 페이지 '배지문구'에 '추천'이 포함된 상품만 홈 화면 추천 제품에 노출
-      const isRecommended = product.badge.trim().includes('추천');
-      const categoryMatch = filter === '전체' || product.category === filter;
-      const searchMatch =
-        !query || `${product.name} ${product.category}`.toLowerCase().includes(query.toLowerCase());
-      return isRecommended && categoryMatch && searchMatch;
+      // 관리자 페이지 '배지문구'에 '추천'이 포함된 상품만 추천 제품에 노출
+      return product.badge.trim().includes('추천');
     });
-  }, [products, filter, query]);
+  }, [products]);
 
   const handleProceedToOrder = () => {
     setCartOpen(false);
@@ -655,13 +684,22 @@ export default function App() {
     [authUser],
   );
 
-  // ▼▼▼ 바로 이 자리에 추가하세요 (약 428번째 줄) ▼▼▼
   if (pathname === '/auth/callback') {
     return (
       <NaverCallbackHandler
         onComplete={async () => {
           await refreshMemberData();
-          navigate('/');
+          let nextPath = '/';
+          try {
+            const saved = sessionStorage.getItem('mung-shop-post-login-path');
+            if (saved && saved.startsWith('/') && !saved.startsWith('//')) {
+              sessionStorage.removeItem('mung-shop-post-login-path');
+              nextPath = saved;
+            }
+          } catch {
+            // ignore storage errors
+          }
+          navigate(nextPath);
         }}
         onError={(errMsg) => {
           showToast(errMsg);
@@ -670,7 +708,6 @@ export default function App() {
       />
     );
   }
-  // ▲▲▲ 여기까지 추가 ▲▲▲
 
   if (pathname === '/login' || pathname === '/signup') {
     return (
@@ -1049,8 +1086,8 @@ export default function App() {
                         {catParam ? `${catParam} 컬렉션` : qParam ? `"${qParam}" 검색 결과` : '전체 상품'}
                       </h1>
                     </div>
-                    <div className="flex items-center gap-1 p-1 bg-[#EFECE5]">
-                      {(['전체', '사료', '간식', '위생', '놀이','의류'] as const).map((tabName) => {
+                    <div className="flex flex-wrap items-center gap-1 p-1 bg-[#EFECE5]">
+                      {(['전체', '사료', '간식', '위생', '놀이', '의류'] as const).map((tabName) => {
                         const active =
                           (!catParam && tabName === '전체') || catParam === tabName;
                         return (
@@ -1060,7 +1097,7 @@ export default function App() {
                             onClick={() =>
                               navigate(tabName === '전체' ? '/shop' : `/shop?category=${encodeURIComponent(tabName)}`)
                             }
-                            className={`px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                            className={`px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                               active ? 'bg-white text-[#1C1B19]' : 'text-[#57524C] hover:text-[#1C1B19]'
                             }`}
                           >
@@ -1073,14 +1110,15 @@ export default function App() {
 
                   {shopList.length === 0 ? (
                     <p className="text-sm text-[#756F67] py-16 text-center border border-[#EAE4DB] bg-white">
-                      조건에 맞는 상품이 없습니다.
+                      선택한 카테고리에 등록된 상품이 없습니다.
                     </p>
                   ) : (
-                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
                       {shopList.map((product) => (
                         <ProductCard
                           key={product.id}
                           product={product}
+                          compact
                           isLiked={likedIds.includes(product.id)}
                           onToggleLike={toggleLike}
                           onOrderProduct={handleOrderProduct}
@@ -1164,19 +1202,25 @@ export default function App() {
 
               <div className="space-y-6">
                 <h2 className="text-xl font-semibold">추천 특가 상품</h2>
-                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {products.map((product) => (
-                    <ProductCard
-                      key={product.id}
-                      product={product}
-                      isLiked={likedIds.includes(product.id)}
-                      onToggleLike={toggleLike}
-                      onOrderProduct={handleOrderProduct}
-                      onAddToCart={addToCart}
-                      onOpenProduct={(id) => navigate(`/product/${id}`)}
-                    />
-                  ))}
-                </div>
+                {visibleProducts.length === 0 ? (
+                  <p className="text-sm text-[#756F67] py-12 text-center border border-[#EAE4DB] bg-white">
+                    현재 등록된 추천 상품이 없습니다.
+                  </p>
+                ) : (
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {visibleProducts.map((product) => (
+                      <ProductCard
+                        key={product.id}
+                        product={product}
+                        isLiked={likedIds.includes(product.id)}
+                        onToggleLike={toggleLike}
+                        onOrderProduct={handleOrderProduct}
+                        onAddToCart={addToCart}
+                        onOpenProduct={(id) => navigate(`/product/${id}`)}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
             </section>
           </>
@@ -1359,108 +1403,67 @@ export default function App() {
           <PolicyPage policy="refund" onNavigate={navigate} />
         ) : (
           <>
-            {/* 0 & 1. Full-Width Subtle Background Banner (mung.jpg) + Storefront Hero */}
-            
-             
-          
-            {/* 1. Storefront Hero */}
-            <section className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
-              <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
-                <div className="lg:col-span-5 flex flex-col justify-center space-y-6">
-                  <div className="space-y-4">
-                    <p className="text-xs tracking-[0.14em] uppercase text-[#756F67]">
-                      Daily Pet Wellness
-                    </p>
-                    <h1
-                      className="text-4xl sm:text-5xl font-medium leading-[1.15] tracking-tight text-[#1C1B19]"
-                      style={{ fontFamily: 'var(--font-display)', textWrap: 'balance' }}
-                    >
-                      반려인의 일상을
-                      <br />
-                      <em className="italic font-normal text-[#9A4329]">더 따뜻하게.</em>
-                    </h1>
-                    <p className="text-sm sm:text-base text-[#57524C] leading-relaxed max-w-md">
-                      매일 함께하는 시간에 어울리는 그레인 프리 사료와 부드러운 데일리 트릿을 엄선했습니다.
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-4">
-                    <button
-                      type="button"
-                      onClick={() => navigate('/shop')}
-                      className="px-6 py-3 bg-[#1C1B19] text-white text-xs font-medium inline-flex items-center gap-2 hover:bg-[#33312E] transition-colors cursor-pointer"
-                    >
-                      스토어 둘러보기 <ArrowRight className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigate('/guide')}
-                      className="text-xs font-medium text-[#1C1B19] underline underline-offset-4 hover:text-[#9A4329] cursor-pointer"
-                    >
-                      케어 가이드 보기
-                    </button>
-                  </div>
-                </div>
-
-                  {/* 오른쪽 강아지 사진 임시 숨김 (주석 처리)
-                <div className="lg:col-span-7 aspect-[16/10] lg:aspect-auto lg:min-h-[420px] bg-[#EFECE5] border border-[#EAE4DB] overflow-hidden">
-                  <ProductImage
-                    src={HERO_IMAGE}
-                    alt="아침 산책길을 걷는 웰시코기와 푸들"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                */}
+            {/* 1. Recommended Products */}
+            <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-12" id="products">
+              <div className="mb-8">
+                <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Curated Collection</p>
+                <h2 className="text-2xl sm:text-3xl font-medium mt-1" style={{ fontFamily: 'var(--font-display)' }}>
+                  멍득템 추천 제품
+                </h2>
               </div>
-            </section>
 
-
-            {/* 2. Curated Products + Category Filter */}
-            <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12" id="products">
-              <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
-                <div>
-                  <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Curated Collection</p>
-                  <h2 className="text-2xl sm:text-3xl font-medium mt-1" style={{ fontFamily: 'var(--font-display)' }}>
-                    멍득템 추천 제품
-                  </h2>
-                </div>
-                <div className="flex items-center gap-1 p-1 bg-[#EFECE5]">
-                  {(['전체', '사료', '간식', '위생', '놀이', '의류'] as const).map((item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      onClick={() => setFilter(item)}
-                      className={`px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                        filter === item ? 'bg-white text-[#1C1B19]' : 'text-[#57524C] hover:text-[#1C1B19]'
-                      }`}
-                    >
-                      {item}
-                    </button>
+              {visibleProducts.length === 0 ? (
+                <p className="text-sm text-[#756F67] py-12 text-center border border-[#EAE4DB] bg-white">
+                  배지에 &apos;추천&apos;이 포함된 상품이 아직 없습니다.
+                </p>
+              ) : (
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {visibleProducts.map((product) => (
+                    <ProductCard
+                      key={product.id}
+                      product={product}
+                      isLiked={likedIds.includes(product.id)}
+                      onToggleLike={toggleLike}
+                      onOrderProduct={handleOrderProduct}
+                      onAddToCart={addToCart}
+                      onOpenProduct={(id) => navigate(`/product/${id}`)}
+                    />
                   ))}
                 </div>
+              )}
+            </section>
+
+            {/* 2. Care Guides */}
+            <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-12 border-t border-[#EAE4DB]" id="care-guides">
+              <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
+                <div>
+                  <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Care Journal</p>
+                  <h2 className="text-2xl sm:text-3xl font-medium mt-1" style={{ fontFamily: 'var(--font-display)' }}>
+                    반려견 케어 가이드
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/guide')}
+                  className="text-xs font-medium text-[#1C1B19] underline underline-offset-4 hover:text-[#9A4329] cursor-pointer"
+                >
+                  전체 가이드 보기
+                </button>
               </div>
-
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {visibleProducts.map((product) => (
-                  <ProductCard
-                    key={product.id}
-                    product={product}
-                    isLiked={likedIds.includes(product.id)}
-                    onToggleLike={toggleLike}
-                    onOrderProduct={handleOrderProduct}
-                    onAddToCart={addToCart}
-                    onOpenProduct={(id) => navigate(`/product/${id}`)}
-                  />
-                ))}
-
-                {categories.length > 0 && filter === '전체' && !query && (
+                {careGuides.slice(0, 3).map((guide) => (
                   <article
-                    onClick={() => navigate('/guide')}
+                    key={guide.id}
+                    onClick={() => {
+                      setSelectedGuideId(guide.id);
+                      navigate('/guide');
+                    }}
                     role="link"
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
+                        setSelectedGuideId(guide.id);
                         navigate('/guide');
                       }
                     }}
@@ -1468,19 +1471,19 @@ export default function App() {
                   >
                     <div className="aspect-[4/3] bg-[#F4F1EA] overflow-hidden">
                       <ProductImage
-                        src={careGuides[0].image}
-                        alt={careGuides[0].title}
+                        src={guide.image}
+                        alt={guide.title}
                         className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
                     </div>
                     <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                       <div>
                         <p className="text-xs text-[#756F67] mb-1.5 tabular-nums">
-                          케어 가이드 · {careGuides[0].date}
+                          {guide.tag} · {guide.date}
                         </p>
-                        <h3 className="text-base font-semibold text-[#1C1B19]">{careGuides[0].title}</h3>
+                        <h3 className="text-base font-semibold text-[#1C1B19]">{guide.title}</h3>
                         <p className="text-xs text-[#57524C] mt-1.5 leading-relaxed">
-                          {careGuides[0].summary}
+                          {guide.summary}
                         </p>
                       </div>
                       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9A4329]">
@@ -1488,49 +1491,7 @@ export default function App() {
                       </span>
                     </div>
                   </article>
-                )}
-              </div>
-            </section>
-
-            {/* 3. Member Benefits Strip */}
-            <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 border-t border-[#EAE4DB]">
-              <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
-                <div>
-                  <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Membership</p>
-                  <h2 className="text-2xl font-medium mt-1" style={{ fontFamily: 'var(--font-display)' }}>
-                    회원 전용 적립과 혜택
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate(isAuthenticatedMember ? '/benefit' : '/signup')}
-                  className="text-xs font-medium text-[#1C1B19] underline underline-offset-4 hover:text-[#9A4329] cursor-pointer"
-                >
-                  {isAuthenticatedMember ? '멤버십 상세 보기' : '가입하고 3,000P 받기'}
-                </button>
-              </div>
-              <div className="grid md:grid-cols-3 gap-6">
-                <article className="bg-white border border-[#EAE4DB] p-6 space-y-1.5">
-                  <p className="text-xs text-[#756F67] tabular-nums">01 · 가입 즉시 적립</p>
-                  <h3 className="text-base font-semibold">웰컴 3,000 포인트</h3>
-                  <p className="text-xs text-[#57524C] leading-relaxed">
-                    Google 또는 이메일 인증 가입 시 30,000원 상당의 3,000P가 즉시 지급됩니다.
-                  </p>
-                </article>
-                <article className="bg-white border border-[#EAE4DB] p-6 space-y-1.5">
-                  <p className="text-xs text-[#756F67] tabular-nums">02 · 첫 주문 리워드</p>
-                  <h3 className="text-base font-semibold">결제 금액 5% 적립</h3>
-                  <p className="text-xs text-[#57524C] leading-relaxed">
-                    첫 결제 시 실결제 금액의 5%가 포인트로 자동 적립됩니다.
-                  </p>
-                </article>
-                <article className="bg-white border border-[#EAE4DB] p-6 space-y-1.5">
-                  <p className="text-xs text-[#756F67] tabular-nums">03 · 누적 등급 우대</p>
-                  <h3 className="text-base font-semibold">골드로그 · VIP 승급</h3>
-                  <p className="text-xs text-[#57524C] leading-relaxed">
-                    누적 주문 금액에 따라 회원 등급이 자동 산정되어 추가 혜택이 제공됩니다.
-                  </p>
-                </article>
+                ))}
               </div>
             </section>
           </>

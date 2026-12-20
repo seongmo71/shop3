@@ -8,6 +8,7 @@ import {
   OrderRecord,
   OrderStatus,
   Product,
+  ProductCategory,
   QnaCategory,
   QnaRecord,
 } from '../types';
@@ -51,37 +52,62 @@ function formatDateDots(isoString: string | null | undefined): string {
   ).padStart(2, '0')}`;
 }
 
+const VALID_PRODUCT_CATEGORIES: readonly ProductCategory[] = [
+  '사료',
+  '간식',
+  '위생',
+  '놀이',
+  '의류',
+];
+
+function normalizeProductCategory(raw: unknown): ProductCategory {
+  const value = String(raw ?? '').trim() as ProductCategory;
+  return VALID_PRODUCT_CATEGORIES.includes(value) ? value : '사료';
+}
+
 export function sanitizeImageUrl(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
-  if (trimmed.startsWith('//')) {
+
+  // For HTTP(S) URLs, validate strictly with URL parser
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.toString();
+      }
+    } catch {
+      // fall through to error
+    }
     throw new Error('이미지 주소는 /로 시작하는 경로 또는 http(s):// URL만 허용됩니다.');
   }
-  if (trimmed.startsWith('/')) {
-    if (trimmed.includes('..') || trimmed.includes('\\')) {
-      throw new Error('올바르지 않은 이미지 경로입니다.');
-    }
-    return trimmed;
+
+  // Block protocol-relative URLs and non-http(s) schemes (e.g. javascript:, data:)
+  // Note: allow single-letter Windows drive letters only if ever rejected cleanly below
+  if (trimmed.startsWith('//') || /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+    throw new Error('이미지 주소는 /로 시작하는 경로 또는 http(s):// URL만 허용됩니다.');
   }
-  // Allow safe relative paths such as "images/products/상품1.jpg" and normalize with leading "/"
-  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) && !trimmed.includes('..') && !trimmed.includes('\\')) {
-    return `/${trimmed.replace(/^\.\/+/, '')}`;
+
+  // Normalize Windows backslashes ("public\images\products\snack1.jpg") to URL slashes
+  let normalized = trimmed.replace(/\\/g, '/');
+  if (normalized.includes('..') || normalized.includes('//')) {
+    throw new Error('올바르지 않은 이미지 경로입니다.');
   }
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return parsed.toString();
-    }
-  } catch {
-    // invalid URL
+
+  // Strip leading "./", "/", and optional "public/" so Vite serves it from /images/...
+  normalized = normalized.replace(/^(?:\.\/)+/, '').replace(/^\/+/, '');
+  normalized = normalized.replace(/^public\/+/i, '');
+  if (!normalized || normalized.includes('..')) {
+    throw new Error('올바르지 않은 이미지 경로입니다.');
   }
-  throw new Error('이미지 주소는 /로 시작하는 경로 또는 http(s):// URL만 허용됩니다.');
+
+  return `/${normalized}`;
 }
 
 function mapProductRow(row: Record<string, unknown>): ManagedProduct {
   return {
     id: Number(row.id),
-    category: row.category === '간식' ? '간식' : '사료',
+    category: normalizeProductCategory(row.category),
     name: String(row.name ?? ''),
     option: String(row.option ?? ''),
     price: Number(row.price ?? 0),
@@ -405,7 +431,7 @@ export async function updateAdminMemberTier(userId: string, tier: MembershipTier
 
 export async function saveAdminProduct(input: {
   id?: number;
-  category: '사료' | '간식';
+  category: ProductCategory;
   name: string;
   option: string;
   price: number;
