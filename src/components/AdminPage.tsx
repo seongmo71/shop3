@@ -952,11 +952,16 @@ export function AdminPage({
                   <span className="text-[11px] text-[#756F67]">카테고리</span>
                   <select
                     value={prodCategory}
-                    onChange={(e) => setProdCategory(e.target.value as '사료' | '간식')}
+                    onChange={(e) =>
+                      setProdCategory(e.target.value as '사료' | '간식' | '위생' | '놀이' | '의류')
+                    }
                     className="w-full h-9 px-2.5 bg-white border border-[#D4CCC0]"
                   >
                     <option value="사료">사료</option>
                     <option value="간식">간식</option>
+                    <option value="위생">위생</option>
+                    <option value="놀이">놀이</option>
+                    <option value="의류">의류</option>
                   </select>
                 </label>
                 <label className="space-y-1 lg:col-span-2">

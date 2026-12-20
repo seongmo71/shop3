@@ -86,9 +86,10 @@ export interface Product {
   description: string;
   image: string;
 }
-
+//메뉴추가
 export interface Category {
-  name: '사료' | '간식';
+  name:  '사료' | '간식' | '위생' |'놀이' |'의류';
+        
   sub: string;
   image: string;
 }

@@ -1,11 +1,14 @@
 로컬에서 보는 법
- 터미널을 열어 npm install 후 npm run dev   를 실행하세요. 
+ 터미널   npm install 
+
+          npm run dev   
+  
  브라우저에서 http://localhost:3000으로 들어가면 됩
 
 git add .
 git add -u  수정한 파일만
 
-git commit -m "첫 커밋"
+git commit -m "배경화면 수정"
 git push -u origin main
 
 git clone https://github.com/seongmo71/shop3   내려받기

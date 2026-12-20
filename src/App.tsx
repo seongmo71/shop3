@@ -210,9 +210,10 @@ export default function App() {
   const [cartItems, setCartItems] = useState<CartItem[]>(() =>
     readCartFromStorage(sessionStorage, GUEST_CART_KEY),
   );
+  //메뉴추가1
   const prevCartUserIdRef = useRef<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
-  const [filter, setFilter] = useState<'전체' | '사료' | '간식'>('전체');
+  const [filter, setFilter] = useState<'전체' | '사료' | '간식' | '위생' |'놀이' |'의류'>('전체');
   const [query, setQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -560,10 +561,12 @@ export default function App() {
 
   const visibleProducts = useMemo(() => {
     return products.filter((product) => {
+      // 관리자 페이지 '배지문구'에 '추천'이 포함된 상품만 홈 화면 추천 제품에 노출
+      const isRecommended = product.badge.trim().includes('추천');
       const categoryMatch = filter === '전체' || product.category === filter;
       const searchMatch =
         !query || `${product.name} ${product.category}`.toLowerCase().includes(query.toLowerCase());
-      return categoryMatch && searchMatch;
+      return isRecommended && categoryMatch && searchMatch;
     });
   }, [products, filter, query]);
 
@@ -1034,7 +1037,7 @@ export default function App() {
                   </div>
                 </section>
 
-                {/* 스토어 상품 목록 섹션 */}
+                {/* 스토어 상품 목록 섹션 메뉴추가2*/}
                 <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 space-y-10">
                   <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#EAE4DB] pb-6">
                     <div>
@@ -1047,7 +1050,7 @@ export default function App() {
                       </h1>
                     </div>
                     <div className="flex items-center gap-1 p-1 bg-[#EFECE5]">
-                      {(['전체', '사료', '간식'] as const).map((tabName) => {
+                      {(['전체', '사료', '간식', '영양제', '용품'] as const).map((tabName) => {
                         const active =
                           (!catParam && tabName === '전체') || catParam === tabName;
                         return (

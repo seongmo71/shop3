@@ -16,6 +16,21 @@ export const categories: Category[] = [
     sub: '트릿·덴탈·수제',
     image: '/src/assets/images/product_dental_treats_1797577841339.jpg',
   },
+  {
+    name: '위생',
+    sub: '배변·목욕·케어',
+    image: '/src/assets/images/product_salmon_kibble_1797577841653.jpg',
+  },
+  {
+    name: '놀이',
+    sub: '노즈워크·인형·공',
+    image: '/src/assets/images/product_dental_treats_1797577841339.jpg',
+  },
+  {
+    name: '의류',
+    sub: '올인원·하네스·산책룩',
+    image: '/src/assets/images/product_salmon_kibble_1797577841653.jpg',
+  },
 ];
 
 export const products: Product[] = [
