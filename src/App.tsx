@@ -686,7 +686,7 @@ export default function App() {
   const productMatch = pathname.match(/^\/product\/(\d+)$/);
 
   return (
-    <div className="relative min-h-screen flex flex-col bg-[#FAF9F6]/40text-[#1C1B19]" id="top">
+    <div className="relative min-h-screen flex flex-col bg-[#FAF9F6]/40 text-[#1C1B19]" id="top">
       {/* 화면 전체에 딱 1개만 고정되는 배경 이미지 */}
       <div
         aria-hidden="true"
@@ -1360,22 +1360,7 @@ export default function App() {
         ) : (
           <>
             {/* 0 & 1. Full-Width Subtle Background Banner (mung.jpg) + Storefront Hero */}
-            <section className="relative w-full overflow-hidden bg-[#FAF9F6]">
-              {/* /images/site/mung.jpg 은은한 전체 배경 */}
-              <img
-                src="/images/site/mung.jpg"
-                alt=""
-                aria-hidden="true"
-                referrerPolicy="no-referrer"
-                style={{ opacity: 1, filter: 'blur(2px)' }}
-                className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none scale-105"
-              />
-              {/* 상하단 배경색(#FAF9F6)과 자연스럽게 어우러지는 은은한 오버레이 */}
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-b from-[#FAF9F6]/60 via-[#FAF9F6]/40 to-[#FAF9F6]/85 pointer-events-none"
-              />
-            </section>
+            
              
           
             {/* 1. Storefront Hero */}
@@ -1440,7 +1425,7 @@ export default function App() {
                   </h2>
                 </div>
                 <div className="flex items-center gap-1 p-1 bg-[#EFECE5]">
-                  {(['전체', '사료', '간식'] as const).map((item) => (
+                  {(['전체', '사료', '간식', '위생', '놀이', '의류'] as const).map((item) => (
                     <button
                       key={item}
                       type="button"
