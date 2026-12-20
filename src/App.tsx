@@ -683,27 +683,27 @@ export default function App() {
   const productMatch = pathname.match(/^\/product\/(\d+)$/);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#1C1B19]" id="top">
-      {promoVisible && (
-        <div className="h-9 bg-[#1C1B19] text-[#FAF9F6] px-4 flex items-center justify-center gap-3 text-xs">
-          <span className="truncate">가입 즉시 3,000P 지급 · 첫 결제 5% 포인트 적립</span>
-          <button
-            type="button"
-            onClick={() => setBenefitOpen(true)}
-            className="underline underline-offset-4 text-[#E8C5B0] hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            혜택 보기
-          </button>
-          <button
-            type="button"
-            onClick={() => setPromoVisible(false)}
-            aria-label="안내 닫기"
-            className="ml-1 text-[#A39C93] hover:text-white cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+    <div className="relative min-h-screen flex flex-col bg-[#FAF9F6]/40text-[#1C1B19]" id="top">
+      {/* 화면 전체에 딱 1개만 고정되는 배경 이미지 */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 -z-10 pointer-events-none select-none overflow-hidden bg-[#FAF9F6]"
+      >
+        <img
+          src="/images/site/mung.png"
+          alt=""
+          referrerPolicy="no-referrer"
+          style={{
+            width: '100vw',
+            height: '100vh',
+            objectFit: 'cover',
+            objectPosition: 'center',
+            opacity: 0.45,
+            filter: 'blur(3px)',
+          }}
+          className="scale-105"
+        />
+       </div>
 
       {/* 3-Zone Top Bar Contract */}
       <header className="sticky top-0 z-30 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-[#E5DFD5]">
@@ -991,103 +991,192 @@ export default function App() {
               return catOk && qOk;
             });
 
-            return (
-              <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 space-y-10">
-                <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#EAE4DB] pb-6">
-                  <div>
-                    <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Store Catalog</p>
-                    <h1
-                      className="text-3xl font-medium mt-1"
-                      style={{ fontFamily: 'var(--font-display)' }}
-                    >
-                      {catParam ? `${catParam} 컬렉션` : qParam ? `"${qParam}" 검색 결과` : '전체 상품'}
-                    </h1>
-                  </div>
-                  <div className="flex items-center gap-1 p-1 bg-[#EFECE5]">
-                    {(['전체', '사료', '간식'] as const).map((tabName) => {
-                      const active =
-                        (!catParam && tabName === '전체') || catParam === tabName;
-                      return (
-                        <button
-                          key={tabName}
-                          type="button"
-                          onClick={() =>
-                            navigate(tabName === '전체' ? '/shop' : `/shop?category=${encodeURIComponent(tabName)}`)
-                          }
-                          className={`px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                            active ? 'bg-white text-[#1C1B19]' : 'text-[#57524C] hover:text-[#1C1B19]'
-                          }`}
+                        return (
+              <>
+                {/* 스토어 상단 히어로 섹션 추가 */}
+                <section className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
+                  <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+                    <div className="lg:col-span-5 flex flex-col justify-center space-y-6">
+                      <div className="space-y-4">
+                        <p className="text-xs tracking-[0.14em] uppercase text-[#756F67]">
+                          CURATED DAILY ESSENTIALS
+                        </p>
+                        <h1
+                          className="text-4xl sm:text-5xl font-medium leading-[1.15] tracking-tight text-[#1C1B19]"
+                          style={{ fontFamily: 'var(--font-display)', textWrap: 'balance' }}
                         >
-                          {tabName}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                           진심을 담은
+                          <br />
+                          <em className="italic font-normal text-[#9A4329]">건강한 선택의 기준.</em>
+                        </h1>
+                        <p className="text-sm sm:text-base text-[#57524C] leading-relaxed max-w-md">
+                          기분 좋은 산책 후의 보상부터 균형 잡힌 주식까지, 까다로운 입맛도 반하게 할 멍득템만의 엄선된 라인업입니다.
+                        </p>
+                      </div>
 
-                {shopList.length === 0 ? (
-                  <p className="text-sm text-[#756F67] py-16 text-center border border-[#EAE4DB] bg-white">
-                    조건에 맞는 상품이 없습니다.
-                  </p>
-                ) : (
-                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {shopList.map((product) => (
-                      <ProductCard
-                        key={product.id}
-                        product={product}
-                        isLiked={likedIds.includes(product.id)}
-                        onToggleLike={toggleLike}
-                        onOrderProduct={handleOrderProduct}
-                        onAddToCart={addToCart}
-                        onOpenProduct={(id) => navigate(`/product/${id}`)}
-                      />
-                    ))}
+                      <div className="flex flex-wrap items-center gap-4">
+                        <button
+                          type="button"
+                          onClick={() => navigate('/shop')}
+                          className="px-6 py-3 bg-[#1C1B19] text-white text-xs font-medium inline-flex items-center gap-2 hover:bg-[#33312E] transition-colors cursor-pointer"
+                        >
+                          스토어 둘러보기 <ArrowRight className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/guide')}
+                          className="text-xs font-medium text-[#1C1B19] underline underline-offset-4 hover:text-[#9A4329] cursor-pointer"
+                        >
+                          케어 가이드 보기
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                )}
-              </section>
+                </section>
+
+                {/* 스토어 상품 목록 섹션 */}
+                <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 space-y-10">
+                  <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#EAE4DB] pb-6">
+                    <div>
+                      <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Store Catalog</p>
+                      <h1
+                        className="text-3xl font-medium mt-1"
+                        style={{ fontFamily: 'var(--font-display)' }}
+                      >
+                        {catParam ? `${catParam} 컬렉션` : qParam ? `"${qParam}" 검색 결과` : '전체 상품'}
+                      </h1>
+                    </div>
+                    <div className="flex items-center gap-1 p-1 bg-[#EFECE5]">
+                      {(['전체', '사료', '간식'] as const).map((tabName) => {
+                        const active =
+                          (!catParam && tabName === '전체') || catParam === tabName;
+                        return (
+                          <button
+                            key={tabName}
+                            type="button"
+                            onClick={() =>
+                              navigate(tabName === '전체' ? '/shop' : `/shop?category=${encodeURIComponent(tabName)}`)
+                            }
+                            className={`px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                              active ? 'bg-white text-[#1C1B19]' : 'text-[#57524C] hover:text-[#1C1B19]'
+                            }`}
+                          >
+                            {tabName}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {shopList.length === 0 ? (
+                    <p className="text-sm text-[#756F67] py-16 text-center border border-[#EAE4DB] bg-white">
+                      조건에 맞는 상품이 없습니다.
+                    </p>
+                  ) : (
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                      {shopList.map((product) => (
+                        <ProductCard
+                          key={product.id}
+                          product={product}
+                          isLiked={likedIds.includes(product.id)}
+                          onToggleLike={toggleLike}
+                          onOrderProduct={handleOrderProduct}
+                          onAddToCart={addToCart}
+                          onOpenProduct={(id) => navigate(`/product/${id}`)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </>
             );
+
           })()
         ) : pathname === '/benefit' ? (
-          <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 space-y-12">
-            <div className="border-b border-[#EAE4DB] pb-6">
-              <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Member Benefits</p>
-              <h1 className="text-3xl font-medium mt-1" style={{ fontFamily: 'var(--font-display)' }}>
-                멍득템 멤버십 혜택
-              </h1>
-            </div>
-
-            <div className="grid md:grid-cols-3 gap-6">
-              {(['pooch_club', 'gold_dog', 'vip'] as const).map((tierKey, index) => {
-                const info = tierMetadata[tierKey];
-                return (
-                  <article key={tierKey} className="bg-white border border-[#EAE4DB] p-6 space-y-2">
-                    <p className="text-xs text-[#756F67] tabular-nums">
-                      0{index + 1} · {info.badge}
+          <>
+            {/* 멤버십 혜택 상단 히어로 섹션 추가 */}
+            <section className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
+              <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+                <div className="lg:col-span-5 flex flex-col justify-center space-y-6">
+                  <div className="space-y-4">
+                    <p className="text-xs tracking-[0.14em] uppercase text-[#756F67]">
+                      MEMBERSHIP & REWARDS
                     </p>
-                    <h2 className="text-lg font-semibold">{info.label}</h2>
-                    <p className="text-sm text-[#57524C] leading-relaxed">{info.perk}</p>
-                  </article>
-                );
-              })}
-            </div>
+                    <h1
+                      className="text-4xl sm:text-5xl font-medium leading-[1.15] tracking-tight text-[#1C1B19]"
+                      style={{ fontFamily: 'var(--font-display)', textWrap: 'balance' }}
+                    >
+                      함께하는 시간
+                      <br />
+                      <em className="italic font-normal text-[#9A4329]">커지는 기분 좋은 혜택.</em>
+                    </h1>
+                    <p className="text-sm sm:text-base text-[#57524C] leading-relaxed max-w-md">
+                       반려인과 아이의 꾸준한 일상에 감사를 담아 준비했습니다.
+                    </p>
+                  </div>
 
-            <div className="space-y-6">
-              <h2 className="text-xl font-semibold">추천 특가 상품</h2>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {products.map((product) => (
-                  <ProductCard
-                    key={product.id}
-                    product={product}
-                    isLiked={likedIds.includes(product.id)}
-                    onToggleLike={toggleLike}
-                    onOrderProduct={handleOrderProduct}
-                    onAddToCart={addToCart}
-                    onOpenProduct={(id) => navigate(`/product/${id}`)}
-                  />
-                ))}
+                  <div className="flex flex-wrap items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={() => navigate('/shop')}
+                      className="px-6 py-3 bg-[#1C1B19] text-white text-xs font-medium inline-flex items-center gap-2 hover:bg-[#33312E] transition-colors cursor-pointer"
+                    >
+                      스토어 둘러보기 <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/guide')}
+                      className="text-xs font-medium text-[#1C1B19] underline underline-offset-4 hover:text-[#9A4329] cursor-pointer"
+                    >
+                      케어 가이드 보기
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
+
+            {/* 기존 멤버십 혜택 본문 섹션 */}
+            <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 space-y-12">
+              <div className="border-b border-[#EAE4DB] pb-6">
+                <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Member Benefits</p>
+                <h1 className="text-3xl font-medium mt-1" style={{ fontFamily: 'var(--font-display)' }}>
+                  멍득템 멤버십 혜택
+                </h1>
+              </div>
+
+              <div className="grid md:grid-cols-3 gap-6">
+                {(['pooch_club', 'gold_dog', 'vip'] as const).map((tierKey, index) => {
+                  const info = tierMetadata[tierKey];
+                  return (
+                    <article key={tierKey} className="bg-white border border-[#EAE4DB] p-6 space-y-2">
+                      <p className="text-xs text-[#756F67] tabular-nums">
+                        0{index + 1} · {info.badge}
+                      </p>
+                      <h2 className="text-lg font-semibold">{info.label}</h2>
+                      <p className="text-sm text-[#57524C] leading-relaxed">{info.perk}</p>
+                    </article>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-6">
+                <h2 className="text-xl font-semibold">추천 특가 상품</h2>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {products.map((product) => (
+                    <ProductCard
+                      key={product.id}
+                      product={product}
+                      isLiked={likedIds.includes(product.id)}
+                      onToggleLike={toggleLike}
+                      onOrderProduct={handleOrderProduct}
+                      onAddToCart={addToCart}
+                      onOpenProduct={(id) => navigate(`/product/${id}`)}
+                    />
+                  ))}
+                </div>
+              </div>
+            </section>
+          </>
         ) : pathname === '/guide' ? (
           (() => {
             const activeGuide =
@@ -1095,6 +1184,47 @@ export default function App() {
             const otherGuides = careGuides.filter((guide) => guide.id !== activeGuide.id);
 
             return (
+               <>
+                {/* 케어가이드 상단 히어로 섹션 추가 */}
+                <section className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
+                  <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+                    <div className="lg:col-span-5 flex flex-col justify-center space-y-6">
+                      <div className="space-y-4">
+                        <p className="text-xs tracking-[0.14em] uppercase text-[#756F67]">
+                          DAILY CARE JOURNAL
+                        </p>
+                        <h1
+                          className="text-4xl sm:text-5xl font-medium leading-[1.15] tracking-tight text-[#1C1B19]"
+                          style={{ fontFamily: 'var(--font-display)', textWrap: 'balance' }}
+                        >
+                          건강한 내일을 위한
+                          <br />
+                          <em className="italic font-normal text-[#9A4329]">다정한 기록과 조언.</em>
+                        </h1>
+                        <p className="text-sm sm:text-base text-[#57524C] leading-relaxed max-w-md">
+                          올바른 사료 급여법부터 계절별 산책 케어까지, 보호자의 작은 관심이 아이의 평생 건강을 지킬 수 있도록 꼭 필요한 실전 가이드를 담았습니다.
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-4">
+                        <button
+                          type="button"
+                          onClick={() => navigate('/shop')}
+                          className="px-6 py-3 bg-[#1C1B19] text-white text-xs font-medium inline-flex items-center gap-2 hover:bg-[#33312E] transition-colors cursor-pointer"
+                        >
+                          스토어 둘러보기 <ArrowRight className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/guide')}
+                          className="text-xs font-medium text-[#1C1B19] underline underline-offset-4 hover:text-[#9A4329] cursor-pointer"
+                        >
+                          케어 가이드 보기
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </section>
               <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 space-y-10">
                 <div className="border-b border-[#EAE4DB] pb-6">
                   <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Care Journal</p>
@@ -1203,6 +1333,7 @@ export default function App() {
                   </article>
                 </div>
               </section>
+              </>
             );
           })()
         ) : pathname === '/support' ? (
@@ -1225,20 +1356,27 @@ export default function App() {
           <PolicyPage policy="refund" onNavigate={navigate} />
         ) : (
           <>
-            {/* 0. Header Banner */}
-            <section className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-6">
-              <div className="w-full border border-[#EAE4DB] bg-[#EFECE5] overflow-hidden">
-                <img
-                  src="/images/site/mung.png"
-                  alt="멍득템 메인 배너"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-auto block object-cover object-center"
-                />
-              </div>
+            {/* 0 & 1. Full-Width Subtle Background Banner (mung.jpg) + Storefront Hero */}
+            <section className="relative w-full overflow-hidden bg-[#FAF9F6]">
+              {/* /images/site/mung.jpg 은은한 전체 배경 */}
+              <img
+                src="/images/site/mung.jpg"
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                style={{ opacity: 1, filter: 'blur(2px)' }}
+                className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none scale-105"
+              />
+              {/* 상하단 배경색(#FAF9F6)과 자연스럽게 어우러지는 은은한 오버레이 */}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-b from-[#FAF9F6]/60 via-[#FAF9F6]/40 to-[#FAF9F6]/85 pointer-events-none"
+              />
             </section>
-
+             
+          
             {/* 1. Storefront Hero */}
-            <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
+            <section className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
               <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
                 <div className="lg:col-span-5 flex flex-col justify-center space-y-6">
                   <div className="space-y-4">
@@ -1276,6 +1414,7 @@ export default function App() {
                   </div>
                 </div>
 
+                  {/* 오른쪽 강아지 사진 임시 숨김 (주석 처리)
                 <div className="lg:col-span-7 aspect-[16/10] lg:aspect-auto lg:min-h-[420px] bg-[#EFECE5] border border-[#EAE4DB] overflow-hidden">
                   <ProductImage
                     src={HERO_IMAGE}
@@ -1283,11 +1422,13 @@ export default function App() {
                     className="w-full h-full object-cover"
                   />
                 </div>
+                */}
               </div>
             </section>
 
+
             {/* 2. Curated Products + Category Filter */}
-            <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 border-t border-[#EAE4DB]" id="products">
+            <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12" id="products">
               <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
                 <div>
                   <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Curated Collection</p>
