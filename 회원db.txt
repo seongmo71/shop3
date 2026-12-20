@@ -23,9 +23,20 @@ Firebase 콘솔의 Authentication > Sign-in method에서 이메일/비밀번호 
 보안 규칙: 작성된 firestore.rules를 검증 후 배포했습니다. 앱을 외부에 폭넓게 공개하기 전에
 
  firestore.rules의 접근 제어와 검증 조건을 한 번 더 검토하고 필요에 맞게 보강해 보시길 권장합니다.
+====================================
 
 
 
+git add .       
+
+git commit -m "first commit"    
+
+
+git branch -M main    
+
+git remote add origin https://github.com/seongmo71/shop3.git  
+
+git push -u origin main
 
 
 
@@ -34,7 +45,7 @@ shop3   http://localhost:3000/
  Vite 기반의 React 단일 페이지 애플리케이션(SPA) 구조이며, Tailwind CSS와 Firebase SDK(Authentication·Firestore)를 연동해 구축
 --------------------------------------------
 
-supabase
+supabase            seongmo71's
 
 1. 프로젝트 생성 및 API 키 확인
 
@@ -48,26 +59,13 @@ sb_publishable_r12sFhlczIPoys7XN87D3w_ZVYLguz5
 
 
 
-VITE_SUPABASE_URL=https://wwrskqryphzcyxlzwvpg.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_r12sFhlczIPoys7XN87D3w_ZVYLguz5
-
-
-
-
-
-
-
 주문확인과 상태 변경 방법
 
-Supabase SQL Editor-->drders--->status 더블클릭 수정
+Supabase SQL Editor-->odrders--->status 더블클릭 수정
 
 status를  'confirmed'확정됨 | 'shipped'배송중 | 'delivered'배송 완료 | 'cancelled'주문취소    입력               
 
-
-                                 
-
-
-
+                              
 
 Supabase는 웹사이트에서 프로젝트를 생성한 뒤 발급받은 API 키를 앱(React 등)에 연결하고, 테이블(표)을 만들어 SQL이나 전용 SDK로 데이터를 읽고 쓰는 방식으로 사용합니다.
 쇼핑몰 회원관리처럼 회원 정보, 주문 내역, 장바구니, 상품 데이터가 서로 연결되는 구조에서는 엑셀 표와 비슷한 관계형 데이터베이스(PostgreSQL)를 쓰는 Supabase가 매우 직관적이고 편리합니다.
