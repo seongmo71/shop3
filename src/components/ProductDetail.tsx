@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { User } from '@supabase/supabase-js';
-import { Check, Heart, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
+import { Check, ShoppingBag, Trash2 } from 'lucide-react';
 import {
   deleteProductReview,
   fetchProductReviews,
@@ -54,9 +54,6 @@ function formatReviewDate(ms: number): string {
 
 export function ProductDetail({
   product,
-  isLiked,
-  onToggleLike,
-  onOrderProduct,
   onAddToCart,
   onBack,
   authUser,
@@ -64,7 +61,6 @@ export function ProductDetail({
   showToast,
   onGoLogin,
 }: ProductDetailProps) {
-  const [quantity, setQuantity] = useState(1);
   const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(true);
   const [reviewSchemaReady, setReviewSchemaReady] = useState(true);
@@ -73,10 +69,6 @@ export function ProductDetail({
   const [newReview, setNewReview] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  useEffect(() => {
-    setQuantity(1);
-  }, [product.id]);
 
   const loadReviews = useCallback(async () => {
     try {
@@ -161,125 +153,32 @@ export function ProductDetail({
   const feedingGuideTitle = product.detailSections?.feedingGuideTitle?.trim() || '급여 및 사용 가이드';
   const feedingGuide = product.detailSections?.feedingGuide ?? [];
 
-  const totalPrice = product.price * quantity;
   const averageRating =
     reviews.length > 0
       ? (reviews.reduce((sum, item) => sum + item.rating, 0) / reviews.length).toFixed(1)
       : null;
 
-  const metaParts = [product.category, product.option, product.badge]
-    .map((part) => part?.trim())
-    .filter(Boolean);
-
   return (
-    <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-16">
-      <button
-        type="button"
-        onClick={onBack}
-        className="text-xs text-[#57524C] hover:text-[#1C1B19] mb-8 inline-block cursor-pointer"
-      >
-        ← 스토어 전체 보기
-      </button>
+    <>
+      <section className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-10 sm:pt-16 pb-28 sm:pb-32">
+        <h1 className="sr-only">{product.name}</h1>
 
-      {/* [섹션 1] 메인 히어로 & 구매 영역 */}
-      <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        <div className="lg:col-span-7 aspect-[4/3] bg-[#F4F1EA] border border-[#EAE4DB] overflow-hidden">
+        <button
+          type="button"
+          onClick={onBack}
+          className="text-xs text-[#57524C] hover:text-[#1C1B19] mb-8 inline-block cursor-pointer"
+        >
+          ← 스토어 전체 보기
+        </button>
+
+        {/* [섹션 1] 상단 대표 이미지 */}
+        <div className="max-w-3xl mx-auto aspect-[4/3] bg-transparent overflow-hidden">
           <DetailHeroImage src={product.image} alt={product.name} />
         </div>
 
-        <div className="lg:col-span-5 bg-white border border-[#EAE4DB] p-6 sm:p-8 space-y-5">
-          <div>
-            {metaParts.length > 0 && (
-              <p className="text-xs text-[#756F67]">{metaParts.join(' · ')}</p>
-            )}
-            <h1 className="text-2xl sm:text-3xl font-semibold mt-2 leading-tight text-[#1C1B19]">
-              {product.name}
-            </h1>
-          </div>
-
-          <div className="flex items-baseline gap-2.5 pt-3 border-t border-[#F0ECE6] tabular-nums">
-            <strong className="text-2xl font-semibold text-[#1C1B19]">
-              {product.price.toLocaleString()}원
-            </strong>
-            {product.oldPrice && (
-              <del className="text-sm text-[#9B948B]">{product.oldPrice.toLocaleString()}원</del>
-            )}
-          </div>
-
-          {product.description && (
-            <p className="text-sm text-[#57524C] leading-relaxed whitespace-pre-line">
-              {product.description}
-            </p>
-          )}
-
-          {/* 수량 선택 */}
-          <div className="pt-3 border-t border-[#F0ECE6] flex items-center justify-between gap-4">
-            <span className="text-xs font-medium text-[#57524C]">수량</span>
-            <div className="flex items-center gap-4">
-              <div className="flex items-center border border-[#D4CCC0] bg-white">
-                <button
-                  type="button"
-                  onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
-                  aria-label="수량 감소"
-                  className="w-8 h-8 flex items-center justify-center text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <span className="w-9 text-center text-sm font-medium tabular-nums">
-                  {quantity}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setQuantity((prev) => Math.min(99, prev + 1))}
-                  aria-label="수량 증가"
-                  className="w-8 h-8 flex items-center justify-center text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div className="text-right tabular-nums min-w-[84px]">
-                <p className="text-[11px] text-[#756F67]">합계</p>
-                <p className="text-sm font-semibold text-[#1C1B19]">
-                  {totalPrice.toLocaleString()}원
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-1 flex gap-2.5">
-            <button
-              type="button"
-              onClick={() => onToggleLike(product.id)}
-              aria-label="찜하기"
-              className="w-12 h-12 border border-[#D4CCC0] flex items-center justify-center hover:bg-[#FAF9F6] shrink-0 cursor-pointer"
-            >
-              <Heart
-                className={`w-4 h-4 ${
-                  isLiked ? 'fill-[#9A4329] text-[#9A4329]' : 'text-[#1C1B19]'
-                }`}
-              />
-            </button>
-            <button
-              type="button"
-              onClick={() => onOrderProduct(product, quantity)}
-              className="flex-1 h-12 bg-[#9A4329] text-white text-sm font-medium hover:bg-[#823620] transition-colors cursor-pointer"
-            >
-              주문
-            </button>
-            <button
-              type="button"
-              onClick={() => onAddToCart(product, quantity)}
-              className="flex-1 h-12 bg-[#1C1B19] text-white text-sm font-medium hover:bg-[#33312E] transition-colors cursor-pointer"
-            >
-              장바구니 담기
-            </button>
-          </div>
-        </div>
-      </div>
-
       {/* 상품 상세 설명 글 & 세로로 긴 상세 이미지 */}
       {(detailContent || detailImages.length > 0) && (
-        <div className="mt-14 pt-10 border-t border-[#EAE4DB] space-y-8">
+        <div className="mt-14 pt-10 space-y-8">
           <div className="border-b border-[#EAE4DB] pb-4">
             <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Product Details</p>
             <h2
@@ -291,7 +190,7 @@ export function ProductDetail({
           </div>
 
           {detailContent && (
-            <div className="max-w-3xl mx-auto bg-white border border-[#EAE4DB] p-6 sm:p-8">
+            <div className="max-w-3xl mx-auto bg-transparent p-6 sm:p-8">
               <p className="text-sm sm:text-[15px] text-[#3F3B36] leading-8 whitespace-pre-line">
                 {detailContent}
               </p>
@@ -299,7 +198,7 @@ export function ProductDetail({
           )}
 
           {detailImages.length > 0 && (
-            <div className="max-w-3xl mx-auto bg-white border border-[#EAE4DB] overflow-hidden">
+            <div className="max-w-3xl mx-auto bg-transparent overflow-hidden">
               {detailImages.map((imgSrc, index) => (
                 <img
                   key={`${imgSrc}-${index}`}
@@ -318,7 +217,7 @@ export function ProductDetail({
 
       {/* [섹션 2] 추천 대상 체크리스트 */}
       {highlights.length > 0 && (
-        <div className="mt-14 pt-10 border-t border-[#EAE4DB] space-y-6">
+        <div className="mt-14 pt-10 space-y-6">
           <div className="border-b border-[#EAE4DB] pb-4">
             <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Recommended For</p>
             <h2
@@ -333,7 +232,7 @@ export function ProductDetail({
             {highlights.map((item, index) => (
               <li
                 key={`${item}-${index}`}
-                className="bg-white border border-[#EAE4DB] p-4 flex items-start gap-3"
+                className="bg-transparent p-4 flex items-start gap-3"
               >
                 <span className="w-5 h-5 mt-0.5 bg-[#FDF4F2] border border-[#E7C2B8] text-[#9A4329] flex items-center justify-center shrink-0">
                   <Check className="w-3.5 h-3.5" />
@@ -347,7 +246,7 @@ export function ProductDetail({
 
       {/* [섹션 3] 핵심 원료 카드 */}
       {ingredients.length > 0 && (
-        <div className="mt-14 pt-10 border-t border-[#EAE4DB] space-y-6">
+        <div className="mt-14 pt-10 space-y-6">
           <div className="border-b border-[#EAE4DB] pb-4">
             <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Key Ingredients</p>
             <h2
@@ -362,7 +261,7 @@ export function ProductDetail({
             {ingredients.map((item, index) => (
               <div
                 key={`${item.title}-${index}`}
-                className="bg-white border border-[#EAE4DB] p-5 space-y-2"
+                className="bg-transparent p-5 space-y-2"
               >
                 <p className="text-[11px] font-medium tracking-[0.08em] text-[#9A4329] tabular-nums">
                   {String(index + 1).padStart(2, '0')}
@@ -383,7 +282,7 @@ export function ProductDetail({
 
       {/* [섹션 4] 제품 정보 표 & 급여·사용 가이드 */}
       {(specRows.length > 0 || feedingGuide.length > 0) && (
-        <div className="mt-14 pt-10 border-t border-[#EAE4DB] space-y-6">
+        <div className="mt-14 pt-10 space-y-6">
           <div className="border-b border-[#EAE4DB] pb-4">
             <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Specification & Guide</p>
             <h2
@@ -401,7 +300,7 @@ export function ProductDetail({
           >
             {specRows.length > 0 && (
               <div
-                className={`bg-white border border-[#EAE4DB] overflow-hidden ${
+                className={`bg-transparent overflow-hidden ${
                   feedingGuide.length > 0 ? 'lg:col-span-7' : ''
                 }`}
               >
@@ -409,7 +308,7 @@ export function ProductDetail({
                   <tbody className="divide-y divide-[#EAE4DB]">
                     {specRows.map((row, index) => (
                       <tr key={`${row.label}-${index}`}>
-                        <th className="w-32 sm:w-40 bg-[#FAF9F6] px-4 py-3 text-left text-xs font-medium text-[#57524C] align-top border-r border-[#EAE4DB]">
+                        <th className="w-32 sm:w-40 bg-transparent px-4 py-3 text-left text-xs font-medium text-[#57524C] align-top">
                           {row.label}
                         </th>
                         <td className="px-4 py-3 text-sm text-[#1C1B19] leading-relaxed whitespace-pre-line">
@@ -424,11 +323,11 @@ export function ProductDetail({
 
             {feedingGuide.length > 0 && (
               <div
-                className={`bg-white border border-[#EAE4DB] p-5 sm:p-6 space-y-4 ${
+                className={`bg-transparent p-5 sm:p-6 space-y-4 ${
                   specRows.length > 0 ? 'lg:col-span-5' : ''
                 }`}
               >
-                <h3 className="text-sm font-semibold text-[#1C1B19] pb-3 border-b border-[#F0ECE6]">
+                <h3 className="text-sm font-semibold text-[#1C1B19] pb-2">
                   {feedingGuideTitle}
                 </h3>
                 <ol className="space-y-2.5">
@@ -448,7 +347,7 @@ export function ProductDetail({
       )}
 
       {/* [섹션 5] 실시간 구매 후기 (Supabase Realtime) */}
-      <div className="mt-14 pt-10 border-t border-[#EAE4DB] space-y-6">
+      <div className="mt-14 pt-10 space-y-6">
         <div className="border-b border-[#EAE4DB] pb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Customer Reviews</p>
@@ -480,7 +379,7 @@ export function ProductDetail({
             {authUser ? (
               <form
                 onSubmit={handleSubmitReview}
-                className="bg-white border border-[#EAE4DB] p-5 sm:p-6 space-y-4"
+                className="bg-transparent p-5 sm:p-6 space-y-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs font-semibold text-[#1C1B19]">후기 작성하기</span>
@@ -509,7 +408,7 @@ export function ProductDetail({
                   value={newReview}
                   onChange={(e) => setNewReview(e.target.value)}
                   placeholder="실제 급여 또는 사용 경험을 자유롭게 남겨 주세요."
-                  className="w-full p-3 border border-[#D4CCC0] bg-[#FAF9F6] text-sm text-[#1C1B19] outline-none focus:border-[#1C1B19] focus:bg-white resize-y"
+                  className="w-full p-3 border border-[#D4CCC0] bg-transparent text-sm text-[#1C1B19] outline-none focus:border-[#1C1B19] focus:bg-transparent resize-y"
                 />
 
                 <div className="flex items-center justify-between gap-3">
@@ -526,17 +425,17 @@ export function ProductDetail({
                 </div>
               </form>
             ) : (
-              <div className="bg-white border border-[#EAE4DB] p-5 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs sm:text-sm text-[#57524C]">
-                  로그인한 회원만 상품 후기를 작성할 수 있습니다.
-                </p>
+              <div className="bg-transparent py-4 flex flex-wrap items-center justify-start gap-3">
                 <button
                   type="button"
                   onClick={onGoLogin}
-                  className="px-4 h-9 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] cursor-pointer whitespace-nowrap"
+                  className="px-5 h-9 rounded-full bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] cursor-pointer whitespace-nowrap"
                 >
                   로그인하고 후기 쓰기
                 </button>
+                <p className="text-xs sm:text-sm text-[#57524C]">
+                  로그인한 회원만 상품 후기를 작성할 수 있습니다.
+                </p>
               </div>
             )}
 
@@ -548,15 +447,15 @@ export function ProductDetail({
 
             {/* 후기 목록 */}
             {reviewsLoading ? (
-              <p className="text-xs text-[#756F67] py-8 text-center bg-white border border-[#EAE4DB]">
+              <p className="text-xs text-[#756F67] py-8 text-center bg-transparent">
                 후기를 불러오는 중입니다...
               </p>
             ) : reviews.length === 0 ? (
-              <p className="text-xs sm:text-sm text-[#756F67] py-10 text-center bg-white border border-[#EAE4DB]">
+              <p className="text-xs sm:text-sm text-[#756F67] py-10 text-center bg-transparent">
                 아직 등록된 후기가 없습니다. 첫 번째 후기를 남겨 주세요.
               </p>
             ) : (
-              <ul className="bg-white border border-[#EAE4DB] divide-y divide-[#EAE4DB]">
+              <ul className="bg-transparent divide-y divide-[#EAE4DB]">
                 {reviews.map((review) => {
                   const canDelete = Boolean(
                     authUser && (authUser.id === review.userId || profile?.role === 'admin'),
@@ -606,6 +505,27 @@ export function ProductDetail({
           </div>
         )}
       </div>
-    </section>
+      </section>
+
+      {/* 하단 고정 버튼 */}
+      <div className="fixed bottom-0 left-0 right-0 z-30 bg-[#FAF9F6]/95 backdrop-blur-sm border-t border-[#EAE4DB]">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-3 grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => onAddToCart(product, 1)}
+            className="w-full h-12 rounded-lg bg-[#1C1B19] text-white text-sm font-medium hover:bg-[#33312E] transition-colors cursor-pointer"
+          >
+            장바구니 담기
+          </button>
+          <button
+            type="button"
+            onClick={onBack}
+            className="w-full h-12 rounded-lg border border-[#1C1B19] bg-transparent text-[#1C1B19] text-sm font-medium hover:bg-[#EFECE5] transition-colors cursor-pointer"
+          >
+            전체 상품 보기
+          </button>
+        </div>
+      </div>
+    </>
   );
 }
