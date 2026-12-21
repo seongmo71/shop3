@@ -247,6 +247,7 @@ export default function App() {
   } | null>(null);
   const [orderError, setOrderError] = useState('');
   const [pointsToUse, setPointsToUse] = useState(0);
+  const [promoVisible, setPromoVisible] = useState(true);
   const [toastMessage, setToastMessage] = useState('');
 
   const [shippingForm, setShippingForm] = useState<ShippingForm>({
@@ -745,9 +746,35 @@ export default function App() {
         />
        </div>
 
+      {/* Top Announcement Promo Bar */}
+      {promoVisible && (
+        <div className="bg-[#1C1B19] text-[#FAF9F6] text-[11px] sm:text-xs">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-8 flex items-center justify-center relative gap-2.5">
+            <p className="truncate pr-6">
+              신규 가입 즉시 <strong>3,000P</strong> 적립 · 첫 결제 금액 <strong>5%</strong> 추가 적립
+            </p>
+            <button
+              type="button"
+              onClick={() => setBenefitOpen(true)}
+              className="underline underline-offset-2 text-[#E5DFD5] hover:text-white shrink-0 whitespace-nowrap cursor-pointer"
+            >
+              혜택 보기
+            </button>
+            <button
+              type="button"
+              onClick={() => setPromoVisible(false)}
+              aria-label="안내 바 닫기"
+              className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center text-[#CFC8BC] hover:text-white cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 3-Zone Top Bar Contract */}
       <header className="sticky top-0 z-30 bg-[#FAF9F6]/95 backdrop-blur-sm border-b border-[#E5DFD5]">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-12 flex items-center justify-between gap-6">
           <button
             type="button"
             onClick={() => navigate('/')}
@@ -758,16 +785,16 @@ export default function App() {
               src="/images/site/logo3.png"
               alt="멍득템"
               referrerPolicy="no-referrer"
-              className="h-9 sm:h-10 w-auto object-contain mix-blend-multiply"
+              className="h-7 sm:h-8 w-auto object-contain mix-blend-multiply"
             />
           </button>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#57524C]">
+          <nav className="hidden md:flex items-center gap-5 text-[13px] font-medium text-[#57524C]">
             <button
               type="button"
               onClick={() => navigate('/')}
               className={`hover:text-[#1C1B19] whitespace-nowrap shrink-0 cursor-pointer ${
-                pathname === '/' ? 'text-[#1C1B19] underline underline-offset-8' : ''
+                pathname === '/' ? 'text-[#1C1B19] underline underline-offset-4' : ''
               }`}
             >
               홈
@@ -776,7 +803,7 @@ export default function App() {
               type="button"
               onClick={() => navigate('/shop')}
               className={`hover:text-[#1C1B19] whitespace-nowrap shrink-0 cursor-pointer ${
-                pathname === '/shop' ? 'text-[#1C1B19] underline underline-offset-8' : ''
+                pathname === '/shop' ? 'text-[#1C1B19] underline underline-offset-4' : ''
               }`}
             >
               스토어
@@ -785,7 +812,7 @@ export default function App() {
               type="button"
               onClick={() => navigate('/benefit')}
               className={`hover:text-[#1C1B19] whitespace-nowrap shrink-0 cursor-pointer ${
-                pathname === '/benefit' ? 'text-[#1C1B19] underline underline-offset-8' : ''
+                pathname === '/benefit' ? 'text-[#1C1B19] underline underline-offset-4' : ''
               }`}
             >
               멤버십 혜택
@@ -794,7 +821,7 @@ export default function App() {
               type="button"
               onClick={() => navigate('/guide')}
               className={`hover:text-[#1C1B19] whitespace-nowrap shrink-0 cursor-pointer ${
-                pathname === '/guide' ? 'text-[#1C1B19] underline underline-offset-8' : ''
+                pathname === '/guide' ? 'text-[#1C1B19] underline underline-offset-4' : ''
               }`}
             >
               케어 가이드
@@ -803,7 +830,7 @@ export default function App() {
               type="button"
               onClick={() => navigate('/support')}
               className={`hover:text-[#1C1B19] whitespace-nowrap shrink-0 cursor-pointer ${
-                pathname === '/support' ? 'text-[#1C1B19] underline underline-offset-8' : ''
+                pathname === '/support' ? 'text-[#1C1B19] underline underline-offset-4' : ''
               }`}
             >
               고객센터
@@ -813,7 +840,7 @@ export default function App() {
                 type="button"
                 onClick={() => navigate('/admin')}
                 className={`hover:text-[#9A4329] whitespace-nowrap shrink-0 cursor-pointer ${
-                  pathname === '/admin' ? 'text-[#9A4329] underline underline-offset-8' : 'text-[#9A4329]'
+                  pathname === '/admin' ? 'text-[#9A4329] underline underline-offset-4' : 'text-[#9A4329]'
                 }`}
               >
                 관리자
@@ -821,12 +848,12 @@ export default function App() {
             )}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="검색 열기"
-              className="w-10 h-10 flex items-center justify-center text-[#1C1B19] hover:bg-[#EFECE5] transition-colors cursor-pointer"
+              className="w-8 h-8 flex items-center justify-center text-[#1C1B19] hover:bg-[#EFECE5] transition-colors cursor-pointer"
             >
               <Search className="w-4 h-4" />
             </button>
@@ -839,9 +866,9 @@ export default function App() {
                     setMemberModalInitialTab(undefined);
                     setMemberModalOpen(true);
                   }}
-                  className="px-2.5 sm:px-3 h-10 flex items-center gap-1.5 text-xs font-medium text-[#1C1B19] hover:bg-[#EFECE5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-2 sm:px-2.5 h-8 flex items-center gap-1.5 text-xs font-medium text-[#1C1B19] hover:bg-[#EFECE5] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <UserIcon className="w-4 h-4" />
+                  <UserIcon className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">마이페이지</span>
                   <span className="max-w-[72px] truncate sm:hidden">{profile.displayName}</span>
                   <span className="text-[#9A4329] tabular-nums hidden md:inline">
@@ -851,7 +878,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
-                  className="hidden sm:inline-flex items-center px-2.5 h-10 text-xs font-medium text-[#57524C] border border-[#D4CCC0] hover:bg-white hover:text-[#1C1B19] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="hidden sm:inline-flex items-center px-2.5 h-8 text-xs font-medium text-[#57524C] border border-[#D4CCC0] hover:bg-white hover:text-[#1C1B19] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   로그아웃
                 </button>
@@ -864,15 +891,15 @@ export default function App() {
                     setMemberModalInitialTab('account');
                     setMemberModalOpen(true);
                   }}
-                  className="px-2.5 h-10 flex items-center gap-1.5 text-xs font-medium text-[#1C1B19] border border-[#E7C2B8] bg-[#FDF4F2] hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-2.5 h-8 flex items-center gap-1.5 text-xs font-medium text-[#1C1B19] border border-[#E7C2B8] bg-[#FDF4F2] hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <UserIcon className="w-4 h-4 text-[#9A4329]" />
+                  <UserIcon className="w-3.5 h-3.5 text-[#9A4329]" />
                   <span>마이페이지</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
-                  className="hidden sm:inline-flex items-center px-2.5 h-10 text-xs font-medium text-[#57524C] border border-[#D4CCC0] hover:bg-white hover:text-[#1C1B19] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="hidden sm:inline-flex items-center px-2.5 h-8 text-xs font-medium text-[#57524C] border border-[#D4CCC0] hover:bg-white hover:text-[#1C1B19] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   로그아웃
                 </button>
@@ -881,7 +908,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigate('/login')}
-                className="px-3.5 h-10 text-xs font-medium text-[#1C1B19] border border-[#D4CCC0] hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-3 h-8 text-xs font-medium text-[#1C1B19] border border-[#D4CCC0] hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 로그인
               </button>
@@ -891,7 +918,7 @@ export default function App() {
               type="button"
               onClick={() => setCartOpen(true)}
               aria-label={`장바구니 ${cartCount}개`}
-              className="px-3 h-10 bg-[#1C1B19] text-white text-xs font-medium flex items-center gap-1.5 hover:bg-[#33312E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-2.5 h-8 bg-[#1C1B19] text-white text-xs font-medium flex items-center gap-1.5 hover:bg-[#33312E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ShoppingBag className="w-3.5 h-3.5" />
               <span className="tabular-nums">{cartCount}</span>
@@ -901,9 +928,9 @@ export default function App() {
               type="button"
               onClick={() => setMenuOpen(!menuOpen)}
               aria-label="모바일 메뉴 열기"
-              className="md:hidden w-10 h-10 flex items-center justify-center text-[#1C1B19] cursor-pointer"
+              className="md:hidden w-8 h-8 flex items-center justify-center text-[#1C1B19] cursor-pointer"
             >
-              {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              {menuOpen ? <X className="w-4.5 h-4.5" /> : <Menu className="w-4.5 h-4.5" />}
             </button>
           </div>
         </div>
@@ -1403,7 +1430,48 @@ export default function App() {
           <PolicyPage policy="refund" onNavigate={navigate} />
         ) : (
           <>
-            {/* 1. Recommended Products */}
+            {/* 1. Storefront Hero */}
+            <section className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
+              <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
+                <div className="lg:col-span-5 flex flex-col justify-center space-y-6">
+                  <div className="space-y-4">
+                    <p className="text-xs tracking-[0.14em] uppercase text-[#756F67]">
+                      Daily Pet Wellness
+                    </p>
+                    <h1
+                      className="text-4xl sm:text-5xl font-medium leading-[1.15] tracking-tight text-[#1C1B19]"
+                      style={{ fontFamily: 'var(--font-display)', textWrap: 'balance' }}
+                    >
+                      반려인의 일상을
+                      <br />
+                      <em className="italic font-normal text-[#9A4329]">더 따뜻하게.</em>
+                    </h1>
+                    <p className="text-sm sm:text-base text-[#57524C] leading-relaxed max-w-md">
+                      매일 함께하는 시간에 어울리는 그레인 프리 사료와 부드러운 데일리 트릿을 엄선했습니다.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={() => navigate('/shop')}
+                      className="px-6 py-3 bg-[#1C1B19] text-white text-xs font-medium inline-flex items-center gap-2 hover:bg-[#33312E] transition-colors cursor-pointer"
+                    >
+                      스토어 둘러보기 <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/guide')}
+                      className="text-xs font-medium text-[#1C1B19] underline underline-offset-4 hover:text-[#9A4329] cursor-pointer"
+                    >
+                      케어 가이드 보기
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* 2. Recommended Products */}
             <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-12" id="products">
               <div className="mb-8">
                 <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Curated Collection</p>
