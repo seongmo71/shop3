@@ -9,6 +9,7 @@ import {
   OrderStatus,
   Product,
   ProductCategory,
+  ProductDetailSections,
   QnaCategory,
   QnaRecord,
 } from '../types';
@@ -116,7 +117,7 @@ const ALLOWED_IMAGE_MIME_TYPES: Record<string, string> = {
 
 const BASE_PRODUCT_COLUMNS =
   'id, category, name, option, price, old_price, rating, reviews, badge, description, image, is_active, created_at, updated_at';
-const FULL_PRODUCT_COLUMNS = `${BASE_PRODUCT_COLUMNS}, detail_content, detail_images`;
+const FULL_PRODUCT_COLUMNS = `${BASE_PRODUCT_COLUMNS}, detail_content, detail_images, detail_sections`;
 
 function isMissingDetailColumnError(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
@@ -124,8 +125,67 @@ function isMissingDetailColumnError(error: { code?: string; message?: string } |
   return (
     error.code === '42703' ||
     msg.includes('detail_content') ||
-    msg.includes('detail_images')
+    msg.includes('detail_images') ||
+    msg.includes('detail_sections')
   );
+}
+
+function normalizeDetailSections(raw: unknown): ProductDetailSections {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const obj = raw as Record<string, unknown>;
+
+  const highlights = Array.isArray(obj.highlights)
+    ? obj.highlights
+        .map((item) => (typeof item === 'string' ? item.trim().slice(0, 200) : ''))
+        .filter(Boolean)
+        .slice(0, 20)
+    : undefined;
+
+  const ingredients = Array.isArray(obj.ingredients)
+    ? obj.ingredients
+        .map((item) => {
+          if (!item || typeof item !== 'object') return null;
+          const entry = item as Record<string, unknown>;
+          const title = String(entry.title ?? '').trim().slice(0, 80);
+          const description = String(entry.description ?? '').trim().slice(0, 400);
+          return title || description ? { title, description } : null;
+        })
+        .filter((x): x is { title: string; description: string } => x !== null)
+        .slice(0, 12)
+    : undefined;
+
+  const specRows = Array.isArray(obj.specRows)
+    ? obj.specRows
+        .map((item) => {
+          if (!item || typeof item !== 'object') return null;
+          const entry = item as Record<string, unknown>;
+          const label = String(entry.label ?? '').trim().slice(0, 60);
+          const value = String(entry.value ?? '').trim().slice(0, 240);
+          return label || value ? { label, value } : null;
+        })
+        .filter((x): x is { label: string; value: string } => x !== null)
+        .slice(0, 20)
+    : undefined;
+
+  const feedingGuideTitle =
+    typeof obj.feedingGuideTitle === 'string'
+      ? obj.feedingGuideTitle.trim().slice(0, 80)
+      : undefined;
+
+  const feedingGuide = Array.isArray(obj.feedingGuide)
+    ? obj.feedingGuide
+        .map((item) => (typeof item === 'string' ? item.trim().slice(0, 200) : ''))
+        .filter(Boolean)
+        .slice(0, 20)
+    : undefined;
+
+  return {
+    highlights: highlights && highlights.length > 0 ? highlights : undefined,
+    ingredients: ingredients && ingredients.length > 0 ? ingredients : undefined,
+    specRows: specRows && specRows.length > 0 ? specRows : undefined,
+    feedingGuideTitle: feedingGuideTitle || undefined,
+    feedingGuide: feedingGuide && feedingGuide.length > 0 ? feedingGuide : undefined,
+  };
 }
 
 function normalizeDetailImages(raw: unknown): string[] {
@@ -203,6 +263,7 @@ function mapProductRow(row: Record<string, unknown>): ManagedProduct {
     image: String(row.image ?? ''),
     detailContent: String(row.detail_content ?? ''),
     detailImages: normalizeDetailImages(row.detail_images),
+    detailSections: normalizeDetailSections(row.detail_sections),
     isActive: row.is_active !== false,
     createdAtMs: toMs(row.created_at as string | null | undefined),
     updatedAtMs: toMs(row.updated_at as string | null | undefined),
@@ -543,6 +604,7 @@ export async function saveAdminProduct(input: {
   image: string;
   detailContent?: string;
   detailImages?: string[];
+  detailSections?: ProductDetailSections;
   isActive: boolean;
 }): Promise<ManagedProduct> {
   const name = input.name.trim().slice(0, 120);
@@ -558,6 +620,7 @@ export async function saveAdminProduct(input: {
     .map((url) => sanitizeImageUrl(url))
     .filter(Boolean)
     .slice(0, 30);
+  const safeDetailSections = normalizeDetailSections(input.detailSections);
 
   const payload = {
     category: input.category,
@@ -570,6 +633,7 @@ export async function saveAdminProduct(input: {
     image: safeImage,
     detail_content: (input.detailContent ?? '').trim().slice(0, 10000),
     detail_images: safeDetailImages,
+    detail_sections: safeDetailSections,
     is_active: input.isActive,
     updated_at: new Date().toISOString(),
   };
@@ -584,7 +648,7 @@ export async function saveAdminProduct(input: {
     if (error) {
       if (isMissingDetailColumnError(error)) {
         throw new Error(
-          'Supabase SQL Editor에서 상세 페이지 컬럼(detail_content, detail_images) 추가 SQL을 먼저 실행해 주세요.',
+          'Supabase SQL Editor에서 상세 페이지 컬럼(detail_content, detail_images, detail_sections) 추가 SQL을 먼저 실행해 주세요.',
         );
       }
       throw new Error(error.message || '상품 수정에 실패했습니다.');
@@ -596,7 +660,7 @@ export async function saveAdminProduct(input: {
   if (error) {
     if (isMissingDetailColumnError(error)) {
       throw new Error(
-        'Supabase SQL Editor에서 상세 페이지 컬럼(detail_content, detail_images) 추가 SQL을 먼저 실행해 주세요.',
+        'Supabase SQL Editor에서 상세 페이지 컬럼(detail_content, detail_images, detail_sections) 추가 SQL을 먼저 실행해 주세요.',
       );
     }
     throw new Error(error.message || '상품 등록에 실패했습니다.');

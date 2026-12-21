@@ -39,6 +39,8 @@ import {
   OrderRecord,
   OrderStatus,
   ProductCategory,
+  ProductDetailIngredient,
+  ProductDetailSpecRow,
   QnaRecord,
   UserProfile,
 } from '../types';
@@ -130,6 +132,11 @@ export function AdminPage({
   const [prodDetailContent, setProdDetailContent] = useState('');
   const [prodDetailImages, setProdDetailImages] = useState<string[]>([]);
   const [detailImageInput, setDetailImageInput] = useState('');
+  const [prodHighlightsText, setProdHighlightsText] = useState('');
+  const [prodIngredients, setProdIngredients] = useState<ProductDetailIngredient[]>([]);
+  const [prodSpecRows, setProdSpecRows] = useState<ProductDetailSpecRow[]>([]);
+  const [prodGuideTitle, setProdGuideTitle] = useState('');
+  const [prodGuideText, setProdGuideText] = useState('');
   const [mainImageUploading, setMainImageUploading] = useState(false);
   const [detailImagesUploading, setDetailImagesUploading] = useState(false);
   const [prodActive, setProdActive] = useState(true);
@@ -327,6 +334,11 @@ export function AdminPage({
     setProdDetailContent('');
     setProdDetailImages([]);
     setDetailImageInput('');
+    setProdHighlightsText('');
+    setProdIngredients([]);
+    setProdSpecRows([]);
+    setProdGuideTitle('');
+    setProdGuideText('');
     setProdActive(true);
   };
 
@@ -343,6 +355,11 @@ export function AdminPage({
     setProdDetailContent(product.detailContent ?? '');
     setProdDetailImages(product.detailImages ?? []);
     setDetailImageInput('');
+    setProdHighlightsText((product.detailSections?.highlights ?? []).join('\n'));
+    setProdIngredients(product.detailSections?.ingredients ?? []);
+    setProdSpecRows(product.detailSections?.specRows ?? []);
+    setProdGuideTitle(product.detailSections?.feedingGuideTitle ?? '');
+    setProdGuideText((product.detailSections?.feedingGuide ?? []).join('\n'));
     setProdActive(product.isActive);
   };
 
@@ -425,6 +442,21 @@ export function AdminPage({
     event.preventDefault();
     setProdBusy(true);
     try {
+      const highlights = prodHighlightsText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const ingredients = prodIngredients
+        .map((item) => ({ title: item.title.trim(), description: item.description.trim() }))
+        .filter((item) => item.title || item.description);
+      const specRows = prodSpecRows
+        .map((row) => ({ label: row.label.trim(), value: row.value.trim() }))
+        .filter((row) => row.label || row.value);
+      const feedingGuide = prodGuideText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+
       const saved = await saveAdminProduct({
         id: editingProductId && editingProductId !== 'new' ? editingProductId : undefined,
         category: prodCategory,
@@ -437,6 +469,13 @@ export function AdminPage({
         image: prodImage,
         detailContent: prodDetailContent,
         detailImages: prodDetailImages,
+        detailSections: {
+          highlights,
+          ingredients,
+          specRows,
+          feedingGuideTitle: prodGuideTitle.trim() || undefined,
+          feedingGuide,
+        },
         isActive: prodActive,
       });
       setProducts((prev) => {
@@ -1316,6 +1355,193 @@ export function AdminPage({
                       ))}
                     </ul>
                   )}
+                </div>
+
+                {/* Structured Detail Sections */}
+                <div className="border-t border-[#EAE4DB] pt-4 space-y-4">
+                  <div>
+                    <h4 className="text-xs font-semibold text-[#1C1B19]">
+                      상세페이지 섹션 항목 (선택 입력)
+                    </h4>
+                    <p className="text-[11px] text-[#756F67] mt-0.5">
+                      비워둔 항목은 상품 상세 페이지에서 자동으로 숨겨집니다.
+                    </p>
+                  </div>
+
+                  {/* Highlights */}
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-[#756F67]">
+                      추천 대상 체크리스트 (줄바꿈으로 구분)
+                    </span>
+                    <textarea
+                      rows={3}
+                      value={prodHighlightsText}
+                      onChange={(e) => setProdHighlightsText(e.target.value)}
+                      placeholder={'예:\n곡물 알레르기가 걱정되는 아이\n피부와 털 윤기를 관리하고 싶은 아이'}
+                      className="w-full p-2.5 border border-[#D4CCC0] resize-y leading-relaxed"
+                    />
+                  </label>
+
+                  {/* Key Ingredients */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-[#756F67]">
+                        핵심 원료 ({prodIngredients.length} / 12개)
+                      </span>
+                      <button
+                        type="button"
+                        disabled={prodIngredients.length >= 12}
+                        onClick={() =>
+                          setProdIngredients((prev) => [...prev, { title: '', description: '' }])
+                        }
+                        className="h-7 px-2.5 border border-[#D4CCC0] bg-white text-[11px] font-medium text-[#1C1B19] inline-flex items-center gap-1 hover:bg-[#FAF9F6] disabled:opacity-40 cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" /> 원료 추가
+                      </button>
+                    </div>
+                    {prodIngredients.length === 0 ? (
+                      <p className="text-[11px] text-[#756F67] py-3 text-center border border-dashed border-[#D4CCC0] bg-[#FAF9F6]">
+                        등록된 핵심 원료가 없습니다.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {prodIngredients.map((item, idx) => (
+                          <div
+                            key={idx}
+                            className="p-2.5 border border-[#EAE4DB] bg-[#FAF9F6] grid sm:grid-cols-12 gap-2 items-start"
+                          >
+                            <input
+                              value={item.title}
+                              onChange={(e) =>
+                                setProdIngredients((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, title: e.target.value } : row,
+                                  ),
+                                )
+                              }
+                              placeholder="원료명 (예: 신선한 연어)"
+                              className="sm:col-span-4 h-8 px-2.5 bg-white border border-[#D4CCC0]"
+                            />
+                            <input
+                              value={item.description}
+                              onChange={(e) =>
+                                setProdIngredients((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, description: e.target.value } : row,
+                                  ),
+                                )
+                              }
+                              placeholder="간단 설명 (예: 오메가-3가 풍부해 피모 건강에 도움)"
+                              className="sm:col-span-7 h-8 px-2.5 bg-white border border-[#D4CCC0]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setProdIngredients((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              aria-label="핵심 원료 삭제"
+                              className="sm:col-span-1 h-8 border border-[#E7C2B8] bg-white text-[#9A4329] flex items-center justify-center hover:bg-[#FDF4F2] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Product Info Spec Rows */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-[#756F67]">
+                        제품 정보 표 ({prodSpecRows.length} / 20줄)
+                      </span>
+                      <button
+                        type="button"
+                        disabled={prodSpecRows.length >= 20}
+                        onClick={() =>
+                          setProdSpecRows((prev) => [...prev, { label: '', value: '' }])
+                        }
+                        className="h-7 px-2.5 border border-[#D4CCC0] bg-white text-[11px] font-medium text-[#1C1B19] inline-flex items-center gap-1 hover:bg-[#FAF9F6] disabled:opacity-40 cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" /> 항목 추가
+                      </button>
+                    </div>
+                    {prodSpecRows.length === 0 ? (
+                      <p className="text-[11px] text-[#756F67] py-3 text-center border border-dashed border-[#D4CCC0] bg-[#FAF9F6]">
+                        등록된 제품 정보 항목이 없습니다.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {prodSpecRows.map((row, idx) => (
+                          <div
+                            key={idx}
+                            className="p-2.5 border border-[#EAE4DB] bg-[#FAF9F6] grid sm:grid-cols-12 gap-2 items-start"
+                          >
+                            <input
+                              value={row.label}
+                              onChange={(e) =>
+                                setProdSpecRows((prev) =>
+                                  prev.map((entry, i) =>
+                                    i === idx ? { ...entry, label: e.target.value } : entry,
+                                  ),
+                                )
+                              }
+                              placeholder="항목명 (예: 용량, 원산지)"
+                              className="sm:col-span-4 h-8 px-2.5 bg-white border border-[#D4CCC0]"
+                            />
+                            <input
+                              value={row.value}
+                              onChange={(e) =>
+                                setProdSpecRows((prev) =>
+                                  prev.map((entry, i) =>
+                                    i === idx ? { ...entry, value: e.target.value } : entry,
+                                  ),
+                                )
+                              }
+                              placeholder="내용 (예: 2kg / 국내 제조)"
+                              className="sm:col-span-7 h-8 px-2.5 bg-white border border-[#D4CCC0]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setProdSpecRows((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              aria-label="제품 정보 항목 삭제"
+                              className="sm:col-span-1 h-8 border border-[#E7C2B8] bg-white text-[#9A4329] flex items-center justify-center hover:bg-[#FDF4F2] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Feeding / Usage Guide */}
+                  <div className="grid sm:grid-cols-12 gap-3">
+                    <label className="sm:col-span-4 space-y-1">
+                      <span className="text-[11px] text-[#756F67]">가이드 제목</span>
+                      <input
+                        value={prodGuideTitle}
+                        onChange={(e) => setProdGuideTitle(e.target.value)}
+                        placeholder="기본: 급여 및 사용 가이드"
+                        className="w-full h-9 px-2.5 border border-[#D4CCC0]"
+                      />
+                    </label>
+                    <label className="sm:col-span-8 space-y-1">
+                      <span className="text-[11px] text-[#756F67]">
+                        가이드 단계 (줄바꿈으로 구분)
+                      </span>
+                      <textarea
+                        rows={3}
+                        value={prodGuideText}
+                        onChange={(e) => setProdGuideText(e.target.value)}
+                        placeholder={'예:\n기존 사료와 7일에 걸쳐 서서히 교체해 주세요.\n항상 깨끗한 물을 함께 준비해 주세요.'}
+                        className="w-full p-2.5 border border-[#D4CCC0] resize-y leading-relaxed"
+                      />
+                    </label>
+                  </div>
                 </div>
               </div>
 

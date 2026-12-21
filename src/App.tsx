@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from '@supabase/supabase-js';
-import { ArrowRight, Heart, Menu, Search, ShoppingBag, User as UserIcon, X } from 'lucide-react';
+import { ArrowRight, Menu, Search, ShoppingBag, User as UserIcon, X } from 'lucide-react';
 import { AuthView } from './components/AuthView';
 import {
   BenefitModal,
@@ -13,6 +13,7 @@ import {
   ShippingModal,
 } from './components/ShopModals';
 import { AdminPage } from './components/AdminPage';
+import { ProductDetail } from './components/ProductDetail';
 import { SupportPage } from './components/SupportPage';
 import {
   careGuides,
@@ -499,18 +500,20 @@ export default function App() {
     }
   };
 
-  const addToCart = (product: Product) => {
+  const addToCart = (product: Product, quantity = 1) => {
+    const safeQty = Math.min(99, Math.max(1, Math.trunc(quantity)));
     const existing = cartItems.find((item) => item.id === product.id);
     const next = existing
       ? cartItems.map((item) =>
-          item.id === product.id ? { ...item, quantity: Math.min(99, item.quantity + 1) } : item,
+          item.id === product.id ? { ...item, quantity: Math.min(99, item.quantity + safeQty) } : item,
         )
-      : [...cartItems, { ...product, quantity: 1 }];
+      : [...cartItems, { ...product, quantity: safeQty }];
     persistCart(next);
-    showToast(`${product.name} 1개를 장바구니에 담았습니다.`);
+    showToast(`${product.name} ${safeQty}개를 장바구니에 담았습니다.`);
   };
 
-  const handleOrderProduct = (product: Product) => {
+  const handleOrderProduct = (product: Product, quantity = 1) => {
+    const safeQty = Math.min(99, Math.max(1, Math.trunc(quantity)));
     setCartOpen(false);
     if (!authUser) {
       navigate('/login');
@@ -520,7 +523,7 @@ export default function App() {
       setMemberModalOpen(true);
       return;
     }
-    setDirectOrderItem({ ...product, quantity: 1 });
+    setDirectOrderItem({ ...product, quantity: safeQty });
     setPointsToUse(0);
     setOrderReceipt(null);
     setOrderError('');
@@ -958,108 +961,25 @@ export default function App() {
             }
 
             return (
-              <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-16">
-                <button
-                  type="button"
-                  onClick={() => navigate('/shop')}
-                  className="text-xs text-[#57524C] hover:text-[#1C1B19] mb-8 inline-block cursor-pointer"
-                >
-                  ← 스토어 전체 보기
-                </button>
-                <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-                  <div className="lg:col-span-7 aspect-[4/3] bg-[#F4F1EA] border border-[#EAE4DB] overflow-hidden">
-                    <ProductImage
-                      src={product.image}
-                      alt={product.name}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="lg:col-span-5 bg-white border border-[#EAE4DB] p-6 sm:p-8 space-y-5">
-                    <div>
-                      <p className="text-xs text-[#756F67]">
-                        {product.category} · {product.option} · {product.badge}
-                      </p>
-                      <h1 className="text-2xl sm:text-3xl font-semibold mt-2 leading-tight">{product.name}</h1>
-                    </div>
-
-                    <div className="flex items-baseline gap-2.5 pt-2 border-t border-[#F0ECE6] tabular-nums">
-                      <strong className="text-2xl font-semibold">{product.price.toLocaleString()}원</strong>
-                      {product.oldPrice && (
-                        <del className="text-sm text-[#9B948B]">{product.oldPrice.toLocaleString()}원</del>
-                      )}
-                    </div>
-
-                    <p className="text-sm text-[#57524C] leading-relaxed">{product.description}</p>
-
-                    <div className="pt-2 flex gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => toggleLike(product.id)}
-                        aria-label="찜하기"
-                        className="w-12 h-12 border border-[#D4CCC0] flex items-center justify-center hover:bg-[#FAF9F6] shrink-0 cursor-pointer"
-                      >
-                        <Heart
-                          className={`w-4 h-4 ${
-                            likedIds.includes(product.id) ? 'fill-[#9A4329] text-[#9A4329]' : ''
-                          }`}
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleOrderProduct(product)}
-                        className="flex-1 h-12 bg-[#9A4329] text-white text-sm font-medium hover:bg-[#823620] transition-colors cursor-pointer"
-                      >
-                        주문
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => addToCart(product)}
-                        className="flex-1 h-12 bg-[#1C1B19] text-white text-sm font-medium hover:bg-[#33312E] transition-colors cursor-pointer"
-                      >
-                        장바구니 담기
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {(product.detailContent?.trim() || (product.detailImages && product.detailImages.length > 0)) && (
-                  <div className="mt-14 pt-10 border-t border-[#EAE4DB] space-y-8">
-                    <div className="border-b border-[#EAE4DB] pb-4">
-                      <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Product Details</p>
-                      <h2
-                        className="text-2xl font-medium mt-1 text-[#1C1B19]"
-                        style={{ fontFamily: 'var(--font-display)' }}
-                      >
-                        상품 상세 정보
-                      </h2>
-                    </div>
-
-                    {product.detailContent?.trim() && (
-                      <div className="max-w-3xl mx-auto bg-white border border-[#EAE4DB] p-6 sm:p-8">
-                        <p className="text-sm sm:text-[15px] text-[#3F3B36] leading-8 whitespace-pre-line">
-                          {product.detailContent}
-                        </p>
-                      </div>
-                    )}
-
-                    {product.detailImages && product.detailImages.length > 0 && (
-                      <div className="max-w-3xl mx-auto bg-white border border-[#EAE4DB] overflow-hidden">
-                        {product.detailImages.map((imgSrc, index) => (
-                          <img
-                            key={`${imgSrc}-${index}`}
-                            src={imgSrc}
-                            alt={`${product.name} 상세 이미지 ${index + 1}`}
-                            loading="lazy"
-                            decoding="async"
-                            referrerPolicy="no-referrer"
-                            className="w-full h-auto block"
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </section>
+              <ProductDetail
+                product={product}
+                isLiked={likedIds.includes(product.id)}
+                onToggleLike={(id) => void toggleLike(id)}
+                onOrderProduct={handleOrderProduct}
+                onAddToCart={addToCart}
+                onBack={() => navigate('/shop')}
+                authUser={authUser}
+                profile={profile}
+                showToast={showToast}
+                onGoLogin={() => {
+                  try {
+                    sessionStorage.setItem('mung-shop-post-login-path', pathname);
+                  } catch {
+                    // ignore storage errors
+                  }
+                  navigate('/login');
+                }}
+              />
             );
           })()
         ) : pathname === '/shop' ? (

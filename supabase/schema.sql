@@ -553,6 +553,7 @@ create table if not exists public.products (
   image text not null default '' check (char_length(image) <= 500),
   detail_content text not null default '' check (char_length(detail_content) <= 10000),
   detail_images text[] not null default '{}',
+  detail_sections jsonb not null default '{}'::jsonb,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -568,6 +569,8 @@ begin
     add column if not exists detail_content text not null default '';
   alter table public.products
     add column if not exists detail_images text[] not null default '{}';
+  alter table public.products
+    add column if not exists detail_sections jsonb not null default '{}'::jsonb;
 end $$;
 
 alter table public.products enable row level security;
@@ -909,7 +912,59 @@ create policy "product_images_admin_delete"
   to authenticated
   using (bucket_id = 'product-images' and public.is_admin());
 
--- 12-15. 최초 관리자 계정 지정 방법 (SQL Editor에서 본인 이메일로 1회 실행):
+-- 12-15. 상품 구매 후기(리뷰) 테이블 및 RLS
+create table if not exists public.product_reviews (
+  id uuid primary key default gen_random_uuid(),
+  product_id integer not null references public.products(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  user_name text not null default '보호자' check (char_length(trim(user_name)) between 1 and 40),
+  rating smallint not null check (rating between 1 and 5),
+  comment text not null check (char_length(trim(comment)) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists product_reviews_product_id_idx
+  on public.product_reviews (product_id, created_at desc);
+
+alter table public.product_reviews enable row level security;
+
+drop policy if exists "product_reviews_public_select" on public.product_reviews;
+create policy "product_reviews_public_select"
+  on public.product_reviews for select
+  using (true);
+
+drop policy if exists "product_reviews_owner_insert" on public.product_reviews;
+create policy "product_reviews_owner_insert"
+  on public.product_reviews for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "product_reviews_owner_or_admin_delete" on public.product_reviews;
+create policy "product_reviews_owner_or_admin_delete"
+  on public.product_reviews for delete
+  to authenticated
+  using (auth.uid() = user_id or public.is_admin());
+
+grant select on public.product_reviews to anon, authenticated;
+grant insert, delete on public.product_reviews to authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+       where pubname = 'supabase_realtime'
+         and schemaname = 'public'
+         and tablename = 'product_reviews'
+     ) then
+    alter publication supabase_realtime add table public.product_reviews;
+  end if;
+exception
+  when others then
+    null;
+end $$;
+
+-- 12-16. 최초 관리자 계정 지정 방법 (SQL Editor에서 본인 이메일로 1회 실행):
 -- update public.member_profiles
 -- set role = 'admin', updated_at = now()
 -- where id = (select id from auth.users where email = '여기에_관리자_이메일');

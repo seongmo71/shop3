@@ -75,6 +75,34 @@ export interface OrderItemRecord {
 
 export type ProductCategory = '사료' | '간식' | '위생' | '놀이' | '의류';
 
+export interface ProductDetailIngredient {
+  title: string;
+  description: string;
+}
+
+export interface ProductDetailSpecRow {
+  label: string;
+  value: string;
+}
+
+export interface ProductDetailSections {
+  highlights?: string[];
+  ingredients?: ProductDetailIngredient[];
+  specRows?: ProductDetailSpecRow[];
+  feedingGuideTitle?: string;
+  feedingGuide?: string[];
+}
+
+export interface ProductReview {
+  id: string;
+  productId: number;
+  userId: string;
+  userName: string;
+  rating: number;
+  comment: string;
+  createdAtMs: number;
+}
+
 export interface Product {
   id: number;
   category: ProductCategory;
@@ -89,6 +117,7 @@ export interface Product {
   image: string;
   detailContent?: string;
   detailImages?: string[];
+  detailSections?: ProductDetailSections;
 }
 //메뉴추가
 export interface Category {
