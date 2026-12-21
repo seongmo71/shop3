@@ -13,6 +13,7 @@ import {
   QnaCategory,
   QnaRecord,
 } from '../types';
+import { formatBadges, parseBadges } from './badgeUtils';
 import { supabase } from './supabase';
 
 export interface AdminSnapshot {
@@ -628,7 +629,7 @@ export async function saveAdminProduct(input: {
     option: input.option.trim().slice(0, 80),
     price,
     old_price: oldPrice,
-    badge: input.badge.trim().slice(0, 30),
+    badge: formatBadges(parseBadges(input.badge)),
     description: input.description.trim().slice(0, 1000),
     image: safeImage,
     detail_content: (input.detailContent ?? '').trim().slice(0, 10000),

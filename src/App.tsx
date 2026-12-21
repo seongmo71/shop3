@@ -21,6 +21,7 @@ import {
   tierMetadata,
 } from './data/catalog';
 import { fetchActiveProducts } from './lib/adminService';
+import { getBadgeStyleClass, hasRecommendedBadge, parseBadges } from './lib/badgeUtils';
 import { supabase } from './lib/supabase';
 import {
   cancelMemberOrder,
@@ -130,13 +131,24 @@ function ProductCard({
 
       <div className={`flex-1 flex flex-col justify-between ${compact ? 'p-3 space-y-2.5' : 'p-5 space-y-4'}`}>
         <div>
-          <div className={`flex items-center justify-between gap-1.5 text-[#756F67] ${compact ? 'text-[11px] mb-1' : 'text-xs mb-1.5'}`}>
-            <span className="truncate">
+          <div className={`text-[#756F67] ${compact ? 'text-[11px] mb-1 space-y-1' : 'text-xs mb-1.5 space-y-1.5'}`}>
+            <p className="truncate">
               {product.category}
               {!compact && product.option ? ` · ${product.option}` : ''}
-            </span>
-            {product.badge && (
-              <span className="font-medium text-[#9A4329] shrink-0">{product.badge}</span>
+            </p>
+            {parseBadges(product.badge).length > 0 && (
+              <div className="flex flex-wrap items-center gap-1">
+                {parseBadges(product.badge).map((badge) => (
+                  <span
+                    key={badge}
+                    className={`inline-block border font-medium leading-tight whitespace-nowrap ${
+                      compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-1.5 py-0.5 text-[11px]'
+                    } ${getBadgeStyleClass(badge)}`}
+                  >
+                    {badge}
+                  </span>
+                ))}
+              </div>
             )}
           </div>
           <h3 className={`font-semibold text-[#1C1B19] leading-snug ${compact ? 'text-[13px] line-clamp-2' : 'text-base'}`}>
@@ -194,6 +206,7 @@ export default function App() {
   const [route, setRoute] = useState(() => `${window.location.pathname}${window.location.search}`);
   const [authReady, setAuthReady] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [loadedProfileUid, setLoadedProfileUid] = useState<string | null>(null);
   const [schemaReady, setSchemaReady] = useState(true);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [contact, setContact] = useState<UserPrivateContact | null>(null);
@@ -303,6 +316,7 @@ export default function App() {
     }
 
     if (!user) {
+      setLoadedProfileUid(null);
       setSchemaReady(true);
       setProfile(null);
       setContact(null);
@@ -352,6 +366,8 @@ export default function App() {
       setMemberLikes(snapshot.wishlistIds);
     } catch (error) {
       console.error(error);
+    } finally {
+      setLoadedProfileUid(user.id);
     }
   }, []);
 
@@ -579,7 +595,7 @@ export default function App() {
   const visibleProducts = useMemo(() => {
     return products.filter((product) => {
       // 관리자 페이지 '배지문구'에 '추천'이 포함된 상품만 추천 제품에 노출
-      return product.badge.trim().includes('추천');
+      return hasRecommendedBadge(product.badge);
     });
   }, [products]);
 
@@ -637,6 +653,7 @@ export default function App() {
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setAuthUser(null);
+    setLoadedProfileUid(null);
     setProfile(null);
     setContact(null);
     setPointsHistory([]);
@@ -1346,6 +1363,7 @@ export default function App() {
         ) : pathname === '/admin' ? (
           <AdminPage
             authReady={authReady}
+            profileReady={!authUser || loadedProfileUid === authUser.id}
             authUser={authUser}
             profile={profile}
             onNavigate={navigate}

@@ -12,8 +12,16 @@ import {
   ShoppingBag,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { tierMetadata } from '../data/catalog';
+import {
+  PRESET_BADGES,
+  getBadgeStyleClass,
+  parseBadges,
+  toggleBadgeValue,
+} from '../lib/badgeUtils';
+import { formatAuthAccountLabel } from '../lib/authUtils';
 import {
   adjustAdminMemberPoints,
   answerAdminQna,
@@ -74,6 +82,7 @@ function formatDate(ms: number): string {
 
 interface AdminPageProps {
   authReady: boolean;
+  profileReady: boolean;
   authUser: User | null;
   profile: UserProfile | null;
   onNavigate: (path: string) => void;
@@ -84,6 +93,7 @@ interface AdminPageProps {
 
 export function AdminPage({
   authReady,
+  profileReady,
   authUser,
   profile,
   onNavigate,
@@ -588,10 +598,10 @@ export function AdminPage({
 
   const promoteSql = `update public.member_profiles\nset role = 'admin', updated_at = now()\nwhere id = (select id from auth.users where email = '${authUser?.email || '관리자_이메일'}');`;
 
-  if (!authReady) {
+  if (!authReady || (authUser && !profileReady)) {
     return (
       <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-24 text-center text-sm text-[#756F67]">
-        인증 상태를 확인하고 있습니다...
+        {authUser ? '관리자 권한을 확인하고 있습니다...' : '인증 상태를 확인하고 있습니다...'}
       </section>
     );
   }
@@ -660,7 +670,7 @@ export function AdminPage({
             <div>
               <h1 className="text-xl font-semibold text-[#1C1B19]">관리자 권한이 없습니다</h1>
               <p className="text-xs text-[#57524C] mt-1.5 leading-relaxed">
-                현재 로그인 계정(<strong>{authUser.email}</strong>)은 일반 회원 권한입니다.
+                현재 로그인 계정(<strong>{formatAuthAccountLabel(authUser)}</strong>)은 일반 회원 권한입니다.
                 보안을 위해 관리자 권한은 데이터베이스에서 직접 부여해야 합니다.
               </p>
             </div>
@@ -1144,15 +1154,6 @@ export function AdminPage({
                     className="w-full h-9 px-2.5 border border-[#D4CCC0] tabular-nums"
                   />
                 </label>
-                <label className="space-y-1">
-                  <span className="text-[11px] text-[#756F67]">배지 문구</span>
-                  <input
-                    value={prodBadge}
-                    onChange={(e) => setProdBadge(e.target.value)}
-                    placeholder="예: BEST, NEW"
-                    className="w-full h-9 px-2.5 border border-[#D4CCC0]"
-                  />
-                </label>
                 <label className="space-y-1 flex flex-col justify-end">
                   <span className="inline-flex items-center gap-2 h-9 cursor-pointer">
                     <input
@@ -1163,6 +1164,65 @@ export function AdminPage({
                     <span>스토어에 노출(판매중)</span>
                   </span>
                 </label>
+              </div>
+              <div className="space-y-2 border border-[#EAE4DB] bg-[#FAF9F6] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-[#57524C]">
+                    배지 문구 (쉼표로 여러 개 동시 등록 가능 · 최대 8개)
+                  </span>
+                  <span className="text-[11px] text-[#756F67] tabular-nums">
+                    {parseBadges(prodBadge).length} / 8개
+                  </span>
+                </div>
+                <input
+                  value={prodBadge}
+                  onChange={(e) => setProdBadge(e.target.value)}
+                  placeholder="예: 추천, BEST, SALE 50%, 무료배송"
+                  className="w-full h-9 px-2.5 bg-white border border-[#D4CCC0]"
+                />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] text-[#756F67] mr-1">빠른 선택:</span>
+                  {PRESET_BADGES.map((preset) => {
+                    const selected = parseBadges(prodBadge).includes(preset);
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setProdBadge((prev) => toggleBadgeValue(prev, preset))}
+                        className={`px-2 py-0.5 border text-[11px] transition-colors cursor-pointer ${
+                          selected
+                            ? getBadgeStyleClass(preset)
+                            : 'bg-white text-[#57524C] border-[#D4CCC0] hover:border-[#1C1B19]'
+                        }`}
+                      >
+                        {selected ? `✓ ${preset}` : `+ ${preset}`}
+                      </button>
+                    );
+                  })}
+                </div>
+                {parseBadges(prodBadge).length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#EAE4DB]">
+                    <span className="text-[10px] text-[#756F67] mr-1">미리보기:</span>
+                    {parseBadges(prodBadge).map((badge) => (
+                      <span
+                        key={badge}
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 border text-[10px] font-medium ${getBadgeStyleClass(
+                          badge,
+                        )}`}
+                      >
+                        {badge}
+                        <button
+                          type="button"
+                          onClick={() => setProdBadge((prev) => toggleBadgeValue(prev, badge))}
+                          aria-label={`${badge} 배지 제거`}
+                          className="hover:opacity-70 cursor-pointer"
+                        >
+                          <X className="w-2.5 h-2.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="space-y-1.5">
                 <label className="block space-y-1">
@@ -1587,7 +1647,7 @@ export function AdminPage({
                       )}
                     </div>
                     <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-semibold text-[#1C1B19] text-sm truncate">
                           {product.name}
                         </span>
@@ -1600,11 +1660,16 @@ export function AdminPage({
                         >
                           {product.isActive ? '판매중' : '숨김'}
                         </span>
-                        {product.badge && (
-                          <span className="px-1.5 py-0.5 border border-[#E7C2B8] bg-[#FDF4F2] text-[#9A4329] text-[10px] font-medium">
-                            {product.badge}
+                        {parseBadges(product.badge).map((badge) => (
+                          <span
+                            key={badge}
+                            className={`px-1.5 py-0.5 border text-[10px] font-medium ${getBadgeStyleClass(
+                              badge,
+                            )}`}
+                          >
+                            {badge}
                           </span>
-                        )}
+                        ))}
                       </div>
                       <p className="text-[#57524C]">
                         {product.category} · {product.option || '-'}

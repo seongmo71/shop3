@@ -8,6 +8,7 @@ import {
   UserPrivateContact,
   UserProfile,
 } from '../types';
+import { isValidUsername, normalizeUsername } from './authUtils';
 import { supabase } from './supabase';
 
 export interface MemberSnapshot {
@@ -84,16 +85,51 @@ export async function ensureMemberAccount(fallbackName?: string): Promise<{ sche
   return { schemaReady: true };
 }
 
+export async function checkUsernameAvailable(
+  username: string,
+): Promise<{ schemaReady: boolean; available: boolean }> {
+  const normalized = normalizeUsername(username);
+  if (!isValidUsername(normalized)) {
+    return { schemaReady: true, available: false };
+  }
+
+  const { data, error } = await supabase.rpc('check_username_available', {
+    p_username: normalized,
+  });
+
+  if (error) {
+    if (isMissingSchemaError(error) || error.code === 'MISSING_ENV') {
+      return { schemaReady: false, available: false };
+    }
+    throw new Error(error.message || '아이디 중복 확인 중 오류가 발생했습니다.');
+  }
+
+  return { schemaReady: true, available: Boolean(data) };
+}
+
 export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
   let profileRes = await supabase
     .from('member_profiles')
-    .select('id, display_name, tier, points, total_spent, welcome_bonus_claimed, role, created_at, updated_at')
+    .select('id, display_name, username, tier, points, total_spent, welcome_bonus_claimed, role, created_at, updated_at')
     .eq('id', userId)
     .maybeSingle();
 
   if (
     profileRes.error &&
-    ((profileRes.error.code === '42703') ||
+    (profileRes.error.code === '42703' ||
+      (profileRes.error.message || '').toLowerCase().includes('username') ||
+      (profileRes.error.message || '').toLowerCase().includes('role'))
+  ) {
+    profileRes = (await supabase
+      .from('member_profiles')
+      .select('id, display_name, tier, points, total_spent, welcome_bonus_claimed, role, created_at, updated_at')
+      .eq('id', userId)
+      .maybeSingle()) as typeof profileRes;
+  }
+
+  if (
+    profileRes.error &&
+    (profileRes.error.code === '42703' ||
       (profileRes.error.message || '').toLowerCase().includes('role'))
   ) {
     profileRes = (await supabase
@@ -151,6 +187,10 @@ export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
     ? {
         uid: String(profileData.id),
         displayName: String(profileData.display_name),
+        username:
+          typeof profileData.username === 'string' && profileData.username.trim()
+            ? profileData.username.trim()
+            : undefined,
         tier: profileData.tier as MembershipTier,
         points: Number(profileData.points ?? 0),
         totalSpent: Number(profileData.total_spent ?? 0),

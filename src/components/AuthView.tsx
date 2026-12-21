@@ -1,7 +1,17 @@
 import { FormEvent, useState } from 'react';
 import { User } from '@supabase/supabase-js';
-import { ArrowLeft, MailCheck } from 'lucide-react';
-import { ensureMemberAccount } from '../lib/memberService';
+import { ArrowLeft, Check, ChevronDown, ChevronUp, MailCheck } from 'lucide-react';
+import {
+  buildInternalAuthEmail,
+  formatAuthAccountLabel,
+  isValidEmail,
+  isValidPhone,
+  isValidUsername,
+  normalizeUsername,
+  resolveSignInAuthEmail,
+  sanitizePhone,
+} from '../lib/authUtils';
+import { checkUsernameAvailable, ensureMemberAccount } from '../lib/memberService';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 interface AuthViewProps {
@@ -53,15 +63,112 @@ function consumePostLoginPath(): string {
   return '/';
 }
 
+const SERVICE_TERMS_SUMMARY = `제1조 (목적)
+본 약관은 멍득템(이하 "쇼핑몰")이 제공하는 온라인 쇼핑몰 서비스의 이용 조건과 절차, 회원과 쇼핑몰의 권리·의무 및 책임 사항을 규정합니다.
+
+제2조 (회원가입 및 계정 관리)
+회원은 쇼핑몰이 정한 양식에 따라 아이디, 이름, 비밀번호, 이메일, 전화번호를 정확히 입력하고 약관에 동의함으로써 회원가입을 신청합니다. 회원은 자신의 아이디와 비밀번호를 안전하게 관리할 책임이 있습니다.
+
+제3조 (주문·배송·적립금)
+신규 가입 시 3,000P 적립 혜택이 제공되며, 적립금 및 주문·배송·교환·환불은 쇼핑몰 운영 정책에 따릅니다.
+
+제4조 (서비스 이용 제한)
+타인의 정보를 도용하거나 서비스 운영을 방해하는 경우 이용이 제한될 수 있습니다.`;
+
+const PRIVACY_TERMS_SUMMARY = `1. 수집 항목
+- 필수: 아이디, 이름, 비밀번호(암호화 저장), 이메일, 휴대전화번호
+
+2. 수집 및 이용 목적
+- 회원 식별 및 로그인, 주문·결제·배송 안내, 고객 문의 응대, 적립금 및 멤버십 혜택 관리
+
+3. 보유 및 이용 기간
+- 회원 탈퇴 시까지 보관하며, 관계 법령에 따라 보존이 필요한 주문·결제 기록은 해당 법정 기간 동안 보관 후 파기합니다.
+
+4. 동의 거부 권리
+- 필수 항목 수집에 동의하지 않을 경우 회원가입 및 주문 서비스 이용이 제한됩니다.`;
+
 export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: AuthViewProps) {
   const isSignup = mode === 'signup';
+
+  // 로그인 입력 상태
+  const [loginId, setLoginId] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+
+  // 회원가입 약관 동의 상태
+  const [agreeService, setAgreeService] = useState(false);
+  const [agreePrivacy, setAgreePrivacy] = useState(false);
+  const [agreeMarketing, setAgreeMarketing] = useState(false);
+  const [showServiceTerms, setShowServiceTerms] = useState(false);
+  const [showPrivacyTerms, setShowPrivacyTerms] = useState(false);
+
+  // 회원가입 입력 상태
+  const [username, setUsername] = useState('');
+  const [usernameCheckStatus, setUsernameCheckStatus] = useState<
+    'idle' | 'checking' | 'available' | 'taken' | 'invalid'
+  >('idle');
+  const [usernameCheckMessage, setUsernameCheckMessage] = useState('');
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [signupPassword, setSignupPassword] = useState('');
+  const [signupPasswordConfirm, setSignupPasswordConfirm] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [phone, setPhone] = useState('');
+
+  // 공통 UI 상태
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
   const [socialError, setSocialError] = useState('');
+
+  const allAgreed = agreeService && agreePrivacy && agreeMarketing;
+
+  const handleToggleAllTerms = (checked: boolean) => {
+    setAgreeService(checked);
+    setAgreePrivacy(checked);
+    setAgreeMarketing(checked);
+  };
+
+  const handleUsernameChange = (value: string) => {
+    setUsername(value);
+    if (usernameCheckStatus !== 'idle') {
+      setUsernameCheckStatus('idle');
+      setUsernameCheckMessage('');
+    }
+  };
+
+  const handleCheckUsername = async () => {
+    const normalized = normalizeUsername(username);
+    setUsername(normalized);
+    if (!isValidUsername(normalized)) {
+      setUsernameCheckStatus('invalid');
+      setUsernameCheckMessage('영문 소문자, 숫자, 밑줄(_)만 사용해 4~20자로 입력해 주세요.');
+      return;
+    }
+
+    setUsernameCheckStatus('checking');
+    setUsernameCheckMessage('');
+    try {
+      const result = await checkUsernameAvailable(normalized);
+      if (!result.schemaReady) {
+        setUsernameCheckStatus('idle');
+        setIsError(true);
+        setMessage(
+          '아이디 중복 확인 기능이 DB에 아직 적용되지 않았습니다. Supabase SQL Editor에서 최신 스키마 SQL을 실행해 주세요.',
+        );
+        return;
+      }
+      if (result.available) {
+        setUsernameCheckStatus('available');
+        setUsernameCheckMessage('사용 가능한 아이디입니다.');
+      } else {
+        setUsernameCheckStatus('taken');
+        setUsernameCheckMessage('이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.');
+      }
+    } catch (err) {
+      setUsernameCheckStatus('idle');
+      setIsError(true);
+      setMessage(err instanceof Error ? err.message : '아이디 중복 확인 중 오류가 발생했습니다.');
+    }
+  };
 
   const handleGoogleSignIn = async () => {
     setBusy(true);
@@ -81,7 +188,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
           setMessage(error.message);
         } else if (msg.includes('provider is not enabled') || msg.includes('unsupported provider')) {
           setMessage(
-            'Google 소셜 로그인은 Supabase Dashboard > Authentication > Providers에서 Google을 활성화하면 사용할 수 있습니다. 이메일 로그인/회원가입을 바로 이용해 보세요.',
+            'Google 소셜 로그인은 Supabase Dashboard > Authentication > Providers에서 Google을 활성화하면 사용할 수 있습니다.',
           );
         } else {
           setMessage(error.message || 'Google 로그인을 시작하지 못했습니다.');
@@ -102,94 +209,178 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
     startNaverOAuth();
   };
 
-  const handleEmailSubmit = async (event: FormEvent) => {
+  const handleLoginSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setMessage('');
     setIsError(false);
 
-    const normalizedEmail = email.trim();
-    if (!normalizedEmail || !password) {
+    const trimmedId = loginId.trim();
+    if (!trimmedId || !loginPassword) {
       setIsError(true);
-      setMessage('이메일과 비밀번호를 입력해 주세요.');
+      setMessage('아이디(또는 이메일)와 비밀번호를 입력해 주세요.');
       return;
     }
-    if (isSignup && name.trim().length < 2) {
+
+    const isEmailInput = trimmedId.includes('@');
+    if (!isEmailInput && !isValidUsername(trimmedId)) {
       setIsError(true);
-      setMessage('이름을 2자 이상 입력해 주세요.');
-      return;
-    }
-    if (password.length < 6) {
-      setIsError(true);
-      setMessage('비밀번호는 6자 이상이어야 합니다.');
+      setMessage('아이디는 영문 소문자, 숫자, 밑줄(_) 4~20자 형식으로 입력해 주세요.');
       return;
     }
 
     setBusy(true);
     try {
-      if (isSignup) {
-        const { data, error } = await supabase.auth.signUp({
-          email: normalizedEmail,
-          password,
-          options: {
-            data: {
-              full_name: name.trim(),
-              name: name.trim(),
-            },
-            emailRedirectTo: FIXED_LOGIN_REDIRECT_URL,
-          },
-        });
-        if (error) {
-          setIsError(true);
-          const msg = error.message.toLowerCase();
-          if (error.code === 'MISSING_ENV') {
-            setMessage(error.message);
-          } else if (msg.includes('already registered')) {
-            setMessage('이미 가입된 이메일입니다. 로그인 탭에서 로그인해 주세요.');
-          } else if (msg.includes('rate limit')) {
-            setMessage('이메일 발송 한도를 초과했습니다. 잠시 후 다시 시도하거나 Supabase에서 이메일 인증을 잠시 꺼 주세요.');
-          } else if (msg.includes('database error saving new user')) {
-            setMessage('DB 가입 처리 중 오류가 발생했습니다. Supabase SQL Editor에서 supabase/schema.sql을 다시 실행해 주세요.');
-          } else {
-            setMessage(error.message || '회원가입에 실패했습니다.');
-          }
-          return;
-        }
+      const authEmail = resolveSignInAuthEmail(trimmedId);
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: authEmail,
+        password: loginPassword,
+      });
 
-        if (data.session) {
-          await ensureMemberAccount(name.trim());
-          await onRefreshMember();
-          onNavigate(consumePostLoginPath());
+      if (error) {
+        setIsError(true);
+        const msg = error.message.toLowerCase();
+        if (msg.includes('email not confirmed')) {
+          setMessage('이메일 인증이 필요합니다. Supabase 인증 설정 또는 메일함을 확인해 주세요.');
+        } else if (msg.includes('invalid login credentials')) {
+          setMessage('아이디(또는 이메일)나 비밀번호가 올바르지 않습니다.');
+        } else if (error.code === 'MISSING_ENV') {
+          setMessage(error.message);
         } else {
-          setMessage(
-            '인증 메일을 발송했습니다. 메일함의 확인 링크를 클릭한 뒤 로그인해 주세요.',
-          );
+          setMessage(error.message || '로그인에 실패했습니다.');
         }
-      } else {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: normalizedEmail,
-          password,
-        });
-        if (error) {
-          setIsError(true);
-          if (error.message.toLowerCase().includes('email not confirmed')) {
-            setMessage('이메일 인증이 필요합니다. 메일함의 인증 링크를 먼저 클릭해 주세요.');
-          } else if (error.message.toLowerCase().includes('invalid login credentials')) {
-            setMessage('이메일 또는 비밀번호가 올바르지 않습니다.');
-          } else {
-            setMessage(error.message || '로그인에 실패했습니다.');
-          }
-          return;
-        }
+        return;
+      }
 
-        if (data.user) {
-          await ensureMemberAccount();
-          await onRefreshMember();
-          onNavigate(consumePostLoginPath());
-        }
+      if (data.user) {
+        await ensureMemberAccount();
+        await onRefreshMember();
+        onNavigate(consumePostLoginPath());
       }
     } catch (err) {
       setIsError(true);
-      setMessage(err instanceof Error ? err.message : '인증 처리 중 오류가 발생했습니다.');
+      setMessage(err instanceof Error ? err.message : '로그인 처리 중 오류가 발생했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSignupSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setMessage('');
+    setIsError(false);
+
+    if (!agreeService || !agreePrivacy) {
+      setIsError(true);
+      setMessage('필수 회원약관(이용약관 및 개인정보 수집·이용)에 모두 동의해 주세요.');
+      return;
+    }
+
+    const normalizedId = normalizeUsername(username);
+    if (!isValidUsername(normalizedId)) {
+      setIsError(true);
+      setMessage('아이디는 영문 소문자, 숫자, 밑줄(_)만 사용해 4~20자로 입력해 주세요.');
+      return;
+    }
+
+    if (usernameCheckStatus !== 'available') {
+      setIsError(true);
+      setMessage('아이디 중복 확인을 먼저 완료해 주세요.');
+      return;
+    }
+
+    const trimmedName = name.trim();
+    if (trimmedName.length < 2) {
+      setIsError(true);
+      setMessage('이름을 2자 이상 입력해 주세요.');
+      return;
+    }
+
+    if (signupPassword.length < 8) {
+      setIsError(true);
+      setMessage('비밀번호는 8자 이상 입력해 주세요.');
+      return;
+    }
+
+    if (signupPassword !== signupPasswordConfirm) {
+      setIsError(true);
+      setMessage('비밀번호와 비밀번호 확인이 일치하지 않습니다.');
+      return;
+    }
+
+    const trimmedEmail = contactEmail.trim();
+    if (!isValidEmail(trimmedEmail)) {
+      setIsError(true);
+      setMessage('올바른 연락용 이메일 주소를 입력해 주세요.');
+      return;
+    }
+
+    const cleanPhone = sanitizePhone(phone);
+    if (!isValidPhone(cleanPhone)) {
+      setIsError(true);
+      setMessage('올바른 휴대전화번호(예: 010-1234-5678)를 입력해 주세요.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const checkAgain = await checkUsernameAvailable(normalizedId);
+      if (checkAgain.schemaReady && !checkAgain.available) {
+        setUsernameCheckStatus('taken');
+        setUsernameCheckMessage('이미 사용 중인 아이디입니다. 다른 아이디를 입력해 주세요.');
+        setIsError(true);
+        setMessage('이미 사용 중인 아이디입니다.');
+        return;
+      }
+
+      const internalAuthEmail = buildInternalAuthEmail(normalizedId);
+      const { data, error } = await supabase.auth.signUp({
+        email: internalAuthEmail,
+        password: signupPassword,
+        options: {
+          data: {
+            username: normalizedId,
+            full_name: trimmedName,
+            name: trimmedName,
+            contact_email: trimmedEmail,
+            phone: cleanPhone,
+            terms_agreed_at: new Date().toISOString(),
+            marketing_agreed: agreeMarketing,
+          },
+        },
+      });
+
+      if (error) {
+        setIsError(true);
+        const msg = error.message.toLowerCase();
+        if (error.code === 'MISSING_ENV') {
+          setMessage(error.message);
+        } else if (msg.includes('already registered')) {
+          setUsernameCheckStatus('taken');
+          setUsernameCheckMessage('이미 사용 중인 아이디입니다.');
+          setMessage('이미 가입된 아이디입니다. 다른 아이디를 사용하거나 로그인해 주세요.');
+        } else if (msg.includes('database error saving new user')) {
+          setMessage(
+            'DB 가입 처리 중 오류가 발생했습니다. Supabase SQL Editor에서 최신 supabase/schema.sql을 실행해 주세요.',
+          );
+        } else {
+          setMessage(error.message || '회원가입에 실패했습니다.');
+        }
+        return;
+      }
+
+      if (data.session) {
+        await ensureMemberAccount(trimmedName);
+        await onRefreshMember();
+        onNavigate(consumePostLoginPath());
+      } else {
+        setIsError(true);
+        setMessage(
+          '아이디 즉시 가입을 완료하려면 Supabase Dashboard > Authentication > Providers > Email에서 "Confirm email" 옵션을 꺼 주세요.',
+        );
+      }
+    } catch (err) {
+      setIsError(true);
+      setMessage(err instanceof Error ? err.message : '회원가입 처리 중 오류가 발생했습니다.');
     } finally {
       setBusy(false);
     }
@@ -197,7 +388,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
 
   return (
     <main className="min-h-screen bg-[#FAF9F6] text-[#1C1B19] flex flex-col justify-center py-12 px-4 sm:px-6">
-      <div className="max-w-md w-full mx-auto">
+      <div className={`${isSignup ? 'max-w-lg' : 'max-w-md'} w-full mx-auto`}>
         <button
           type="button"
           onClick={() => onNavigate('/')}
@@ -207,9 +398,9 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
           스토어로 돌아가기
         </button>
 
-        <div className="bg-white border border-[#E5DFD5] p-8 sm:p-10">
+        <div className="bg-white border border-[#E5DFD5] p-7 sm:p-10">
           <p className="text-xs tracking-[0.14em] uppercase text-[#756F67] mb-2">
-            멍득템 멤버십 · Supabase Auth
+            멍득템 멤버십
           </p>
           <h1
             className="text-3xl font-medium tracking-tight mb-2"
@@ -218,7 +409,9 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
             {isSignup ? '회원가입' : '로그인'}
           </h1>
           <p className="text-sm text-[#57524C] mb-6 leading-relaxed">
-            가입 즉시 3,000P가 적립되며, 첫 결제 금액의 5%가 포인트로 적립됩니다.
+            {isSignup
+              ? '약관 동의 후 아이디·이름·비밀번호·연락처를 입력해 가입하시면 즉시 3,000P가 적립됩니다.'
+              : '가입하신 아이디와 비밀번호로 로그인하세요. 기존 이메일 계정도 함께 이용할 수 있습니다.'}
           </p>
 
           {!isSupabaseConfigured && (
@@ -236,25 +429,26 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
 
           {currentUser && (
             <div className="border border-[#D4DEC9] bg-[#F5F7F2] p-4 mb-6 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs text-[#2F4B26]">
+              <div className="flex items-center gap-2 text-xs text-[#2F4B26] min-w-0">
                 <MailCheck className="w-4 h-4 shrink-0" />
-                <span>{currentUser.email} 계정으로 로그인됨</span>
+                <span className="truncate">{formatAuthAccountLabel(currentUser)} 계정으로 로그인됨</span>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate('/')}
-                className="text-xs font-medium underline underline-offset-4 text-[#1C1B19] cursor-pointer"
+                className="text-xs font-medium underline underline-offset-4 text-[#1C1B19] shrink-0 cursor-pointer"
               >
                 홈으로
               </button>
             </div>
           )}
 
-          <div className="grid grid-cols-2 border-b border-[#EAE4DB] mb-5">
+          <div className="grid grid-cols-2 border-b border-[#EAE4DB] mb-6">
             <button
               type="button"
               onClick={() => {
                 setMessage('');
+                setIsError(false);
                 onNavigate('/login');
               }}
               className={`py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
@@ -263,12 +457,13 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
                   : 'border-transparent text-[#756F67] hover:text-[#1C1B19]'
               }`}
             >
-              이메일 로그인
+              아이디 로그인
             </button>
             <button
               type="button"
               onClick={() => {
                 setMessage('');
+                setIsError(false);
                 onNavigate('/signup');
               }}
               className={`py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
@@ -277,78 +472,298 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
                   : 'border-transparent text-[#756F67] hover:text-[#1C1B19]'
               }`}
             >
-              이메일 회원가입
+              회원가입
             </button>
           </div>
 
-                    <form onSubmit={handleEmailSubmit} className="space-y-4">
-            {isSignup && (
-              <div>
-                <label htmlFor="auth-name" className="block text-xs font-medium text-[#57524C] mb-1.5">
-                  이름
+          {isSignup ? (
+            <form onSubmit={handleSignupSubmit} className="space-y-5">
+              {/* 1. 회원약관 동의 */}
+              <div className="border border-[#EAE4DB] bg-[#FAF9F6] p-4 space-y-3">
+                <label className="flex items-center gap-2.5 text-sm font-semibold text-[#1C1B19] pb-2.5 border-b border-[#EAE4DB] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allAgreed}
+                    onChange={(e) => handleToggleAllTerms(e.target.checked)}
+                    className="w-4 h-4 accent-[#9A4329]"
+                  />
+                  <span>회원약관 전체 동의</span>
+                </label>
+
+                <div className="space-y-2 text-xs">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex items-center gap-2 text-[#3F3B36] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={agreeService}
+                          onChange={(e) => setAgreeService(e.target.checked)}
+                          className="w-3.5 h-3.5 accent-[#9A4329]"
+                        />
+                        <span>
+                          <strong className="text-[#9A4329]">[필수]</strong> 이용약관 동의
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowServiceTerms((prev) => !prev)}
+                        className="text-[11px] text-[#756F67] hover:text-[#1C1B19] inline-flex items-center gap-0.5 cursor-pointer"
+                      >
+                        보기 {showServiceTerms ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                      </button>
+                    </div>
+                    {showServiceTerms && (
+                      <div className="mt-2 p-3 bg-white border border-[#EAE4DB] text-[11px] text-[#57524C] leading-relaxed whitespace-pre-line max-h-36 overflow-y-auto">
+                        {SERVICE_TERMS_SUMMARY}
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex items-center gap-2 text-[#3F3B36] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={agreePrivacy}
+                          onChange={(e) => setAgreePrivacy(e.target.checked)}
+                          className="w-3.5 h-3.5 accent-[#9A4329]"
+                        />
+                        <span>
+                          <strong className="text-[#9A4329]">[필수]</strong> 개인정보 수집·이용 동의
+                        </span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowPrivacyTerms((prev) => !prev)}
+                        className="text-[11px] text-[#756F67] hover:text-[#1C1B19] inline-flex items-center gap-0.5 cursor-pointer"
+                      >
+                        보기 {showPrivacyTerms ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                      </button>
+                    </div>
+                    {showPrivacyTerms && (
+                      <div className="mt-2 p-3 bg-white border border-[#EAE4DB] text-[11px] text-[#57524C] leading-relaxed whitespace-pre-line max-h-36 overflow-y-auto">
+                        {PRIVACY_TERMS_SUMMARY}
+                      </div>
+                    )}
+                  </div>
+
+                  <label className="flex items-center gap-2 text-[#57524C] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={agreeMarketing}
+                      onChange={(e) => setAgreeMarketing(e.target.checked)}
+                      className="w-3.5 h-3.5 accent-[#9A4329]"
+                    />
+                    <span>[선택] 혜택·이벤트 안내 수신 동의</span>
+                  </label>
+                </div>
+              </div>
+
+              {/* 2. 아이디 */}
+              <div className="space-y-1.5">
+                <label htmlFor="signup-username" className="block text-xs font-medium text-[#57524C]">
+                  아이디 <span className="text-[#9A4329]">*</span>
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="signup-username"
+                    name="username"
+                    type="text"
+                    autoComplete="username"
+                    value={username}
+                    onChange={(e) => handleUsernameChange(e.target.value)}
+                    placeholder="영문 소문자·숫자·밑줄 4~20자"
+                    className="flex-1 px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
+                  />
+                  <button
+                    type="button"
+                    disabled={usernameCheckStatus === 'checking'}
+                    onClick={() => void handleCheckUsername()}
+                    className="px-3.5 py-2.5 border border-[#1C1B19] bg-white text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {usernameCheckStatus === 'checking' ? '확인 중...' : '중복 확인'}
+                  </button>
+                </div>
+                {usernameCheckMessage && (
+                  <p
+                    className={`text-[11px] flex items-center gap-1 ${
+                      usernameCheckStatus === 'available' ? 'text-[#245C3E]' : 'text-[#9A4329]'
+                    }`}
+                  >
+                    {usernameCheckStatus === 'available' && <Check className="w-3.5 h-3.5" />}
+                    {usernameCheckMessage}
+                  </p>
+                )}
+              </div>
+
+              {/* 3. 이름 */}
+              <div className="space-y-1.5">
+                <label htmlFor="signup-name" className="block text-xs font-medium text-[#57524C]">
+                  이름 <span className="text-[#9A4329]">*</span>
                 </label>
                 <input
-                  id="auth-name"
+                  id="signup-name"
                   name="name"
                   type="text"
+                  autoComplete="name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="보호자 성함"
                   className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
                 />
               </div>
-            )}
 
-            <div>
-              <label htmlFor="auth-email" className="block text-xs font-medium text-[#57524C] mb-1.5">
-                이메일
-              </label>
-              <input
-                id="auth-email"
-                name="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@example.com"
-                className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
-              />
-            </div>
-            <div>
-              <label htmlFor="auth-password" className="block text-xs font-medium text-[#57524C] mb-1.5">
-                비밀번호
-              </label>
-              <input
-                id="auth-password"
-                name="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="6자 이상 입력"
-                className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
-              />
-            </div>
+              {/* 4. 비밀번호 & 확인 */}
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label htmlFor="signup-password" className="block text-xs font-medium text-[#57524C]">
+                    비밀번호 <span className="text-[#9A4329]">*</span>
+                  </label>
+                  <input
+                    id="signup-password"
+                    name="new-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={signupPassword}
+                    onChange={(e) => setSignupPassword(e.target.value)}
+                    placeholder="8자 이상 입력"
+                    className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="signup-password-confirm"
+                    className="block text-xs font-medium text-[#57524C]"
+                  >
+                    비밀번호 확인 <span className="text-[#9A4329]">*</span>
+                  </label>
+                  <input
+                    id="signup-password-confirm"
+                    name="password-confirm"
+                    type="password"
+                    autoComplete="new-password"
+                    value={signupPasswordConfirm}
+                    onChange={(e) => setSignupPasswordConfirm(e.target.value)}
+                    placeholder="비밀번호 재입력"
+                    className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
+                  />
+                </div>
+              </div>
 
-            {message && (
-              <p
-                role="status"
-                className={`text-xs leading-relaxed p-3 border ${
-                  isError
-                    ? 'bg-[#FDF4F2] border-[#E7C2B8] text-[#9A4329]'
-                    : 'bg-[#F5F7F2] border-[#D4DEC9] text-[#2F4B26]'
-                }`}
+              {/* 5. 연락처 (이메일, 전화번호) */}
+              <div className="pt-1 border-t border-[#EAE4DB] space-y-3">
+                <p className="text-xs font-semibold text-[#1C1B19] pt-2">연락처 정보</p>
+                <div className="space-y-1.5">
+                  <label htmlFor="signup-email" className="block text-xs font-medium text-[#57524C]">
+                    이메일 <span className="text-[#9A4329]">*</span>
+                  </label>
+                  <input
+                    id="signup-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    value={contactEmail}
+                    onChange={(e) => setContactEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="signup-phone" className="block text-xs font-medium text-[#57524C]">
+                    전화번호 <span className="text-[#9A4329]">*</span>
+                  </label>
+                  <input
+                    id="signup-phone"
+                    name="tel"
+                    type="tel"
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="010-1234-5678"
+                    className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors tabular-nums"
+                  />
+                </div>
+              </div>
+
+              {message && (
+                <p
+                  role="status"
+                  className={`text-xs leading-relaxed p-3 border ${
+                    isError
+                      ? 'bg-[#FDF4F2] border-[#E7C2B8] text-[#9A4329]'
+                      : 'bg-[#F5F7F2] border-[#D4DEC9] text-[#2F4B26]'
+                  }`}
+                >
+                  {message}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-3 px-4 bg-[#9A4329] text-white text-sm font-medium hover:bg-[#823620] transition-colors disabled:opacity-50 cursor-pointer"
               >
-                {message}
-              </p>
-            )}
+                {busy ? '가입 처리 중...' : '회원가입 완료'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleLoginSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="login-id" className="block text-xs font-medium text-[#57524C] mb-1.5">
+                  아이디 (또는 기존 이메일)
+                </label>
+                <input
+                  id="login-id"
+                  name="username"
+                  type="text"
+                  autoComplete="username"
+                  value={loginId}
+                  onChange={(e) => setLoginId(e.target.value)}
+                  placeholder="예: hong_dog 또는 name@example.com"
+                  className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="login-password"
+                  className="block text-xs font-medium text-[#57524C] mb-1.5"
+                >
+                  비밀번호
+                </label>
+                <input
+                  id="login-password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="비밀번호 입력"
+                  className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
+                />
+              </div>
 
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full py-3 px-4 bg-[#9A4329] text-white text-sm font-medium hover:bg-[#823620] transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              {busy ? '처리 중...' : isSignup ? '이메일로 회원가입' : '이메일로 로그인'}
-            </button>
-          </form>
+              {message && (
+                <p
+                  role="status"
+                  className={`text-xs leading-relaxed p-3 border ${
+                    isError
+                      ? 'bg-[#FDF4F2] border-[#E7C2B8] text-[#9A4329]'
+                      : 'bg-[#F5F7F2] border-[#D4DEC9] text-[#2F4B26]'
+                  }`}
+                >
+                  {message}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-3 px-4 bg-[#9A4329] text-white text-sm font-medium hover:bg-[#823620] transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {busy ? '로그인 중...' : '로그인'}
+              </button>
+            </form>
+          )}
 
           <div className="relative my-6">
             <div className="absolute inset-0 flex items-center">

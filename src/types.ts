@@ -3,6 +3,7 @@ export type MembershipTier = 'pooch_club' | 'gold_dog' | 'vip';
 export interface UserProfile {
   uid: string;
   displayName: string;
+  username?: string;
   tier: MembershipTier;
   points: number;
   totalSpent: number;

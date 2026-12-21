@@ -7,6 +7,8 @@ create extension if not exists pgcrypto;
 create table if not exists public.member_profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   display_name text not null check (char_length(display_name) between 1 and 60),
+  username text,
+  terms_agreed_at timestamptz,
   tier text not null default 'pooch_club' check (tier in ('pooch_club', 'gold_dog', 'vip')),
   points integer not null default 3000 check (points >= 0),
   total_spent integer not null default 0 check (total_spent >= 0),
@@ -14,6 +16,20 @@ create table if not exists public.member_profiles (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+do $$
+begin
+  alter table public.member_profiles add column if not exists username text;
+  alter table public.member_profiles add column if not exists terms_agreed_at timestamptz;
+  alter table public.member_profiles drop constraint if exists member_profiles_username_format;
+  alter table public.member_profiles
+    add constraint member_profiles_username_format
+    check (username is null or username ~ '^[a-z0-9_]{4,20}$');
+end $$;
+
+create unique index if not exists member_profiles_username_unique_idx
+  on public.member_profiles (lower(username))
+  where username is not null;
 
 -- 2. 비공개 회원 연락처 및 배송지 테이블 (PII 분리)
 create table if not exists public.member_contacts (
@@ -135,6 +151,29 @@ create policy "wishlist_items_all_own"
   with check (auth.uid() = user_id);
 
 -- 7. 신규 가입 자동 초기화 함수 & 트리거
+create or replace function public.check_username_available(p_username text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_username text := lower(trim(coalesce(p_username, '')));
+begin
+  if v_username !~ '^[a-z0-9_]{4,20}$' then
+    return false;
+  end if;
+
+  return not exists (
+    select 1
+    from public.member_profiles
+    where lower(username) = v_username
+  );
+end;
+$$;
+
+grant execute on function public.check_username_available(text) to anon, authenticated;
+
 create or replace function public.ensure_member_account(p_display_name text default null)
 returns void
 language plpgsql
@@ -145,6 +184,9 @@ declare
   v_uid uuid := auth.uid();
   v_email text;
   v_name text;
+  v_username text;
+  v_phone text;
+  v_terms_agreed_at timestamptz;
 begin
   if v_uid is null then
     raise exception 'Authentication required';
@@ -157,18 +199,33 @@ begin
   end if;
 
   select
-    coalesce(email, 'member@mung-deuktem.co.kr'),
-    left(coalesce(nullif(trim(p_display_name), ''), nullif(trim(raw_user_meta_data->>'full_name'), ''), nullif(trim(raw_user_meta_data->>'name'), ''), split_part(coalesce(email, '회원'), '@', 1), '멍득템 회원'), 60)
-  into v_email, v_name
+    coalesce(
+      nullif(trim(raw_user_meta_data->>'contact_email'), ''),
+      email,
+      'member@mung-deuktem.co.kr'
+    ),
+    left(coalesce(nullif(trim(p_display_name), ''), nullif(trim(raw_user_meta_data->>'full_name'), ''), nullif(trim(raw_user_meta_data->>'name'), ''), nullif(trim(raw_user_meta_data->>'username'), ''), split_part(coalesce(email, '회원'), '@', 1), '멍득템 회원'), 60),
+    case
+      when lower(trim(coalesce(raw_user_meta_data->>'username', ''))) ~ '^[a-z0-9_]{4,20}$'
+        then lower(trim(raw_user_meta_data->>'username'))
+      else null
+    end,
+    left(regexp_replace(coalesce(raw_user_meta_data->>'phone', ''), '[^0-9+\-\s]', '', 'g'), 30),
+    case
+      when nullif(trim(coalesce(raw_user_meta_data->>'terms_agreed_at', '')), '') is not null
+        then now()
+      else null
+    end
+  into v_email, v_name, v_username, v_phone, v_terms_agreed_at
   from auth.users
   where id = v_uid;
 
-  insert into public.member_profiles (id, display_name, tier, points, total_spent, welcome_bonus_claimed)
-  values (v_uid, v_name, 'pooch_club', 3000, 0, true)
+  insert into public.member_profiles (id, display_name, username, terms_agreed_at, tier, points, total_spent, welcome_bonus_claimed)
+  values (v_uid, v_name, v_username, v_terms_agreed_at, 'pooch_club', 3000, 0, true)
   on conflict (id) do nothing;
 
-  insert into public.member_contacts (user_id, email)
-  values (v_uid, v_email)
+  insert into public.member_contacts (user_id, email, phone)
+  values (v_uid, v_email, coalesce(v_phone, ''))
   on conflict (user_id) do nothing;
 
   if not exists (
@@ -188,20 +245,45 @@ set search_path = public
 as $$
 declare
   v_name text;
+  v_username text;
+  v_email text;
+  v_phone text;
+  v_terms_agreed_at timestamptz;
 begin
+  v_username := case
+    when lower(trim(coalesce(new.raw_user_meta_data->>'username', ''))) ~ '^[a-z0-9_]{4,20}$'
+      then lower(trim(new.raw_user_meta_data->>'username'))
+    else null
+  end;
+
   v_name := left(coalesce(
     nullif(trim(new.raw_user_meta_data->>'full_name'), ''),
     nullif(trim(new.raw_user_meta_data->>'name'), ''),
+    v_username,
     split_part(coalesce(new.email, '회원'), '@', 1),
     '멍득템 회원'
   ), 60);
 
-  insert into public.member_profiles (id, display_name, tier, points, total_spent, welcome_bonus_claimed)
-  values (new.id, v_name, 'pooch_club', 3000, 0, true)
+  v_email := coalesce(
+    nullif(trim(new.raw_user_meta_data->>'contact_email'), ''),
+    new.email,
+    'member@mung-deuktem.co.kr'
+  );
+
+  v_phone := left(regexp_replace(coalesce(new.raw_user_meta_data->>'phone', ''), '[^0-9+\-\s]', '', 'g'), 30);
+
+  v_terms_agreed_at := case
+    when nullif(trim(coalesce(new.raw_user_meta_data->>'terms_agreed_at', '')), '') is not null
+      then now()
+    else null
+  end;
+
+  insert into public.member_profiles (id, display_name, username, terms_agreed_at, tier, points, total_spent, welcome_bonus_claimed)
+  values (new.id, v_name, v_username, v_terms_agreed_at, 'pooch_club', 3000, 0, true)
   on conflict (id) do nothing;
 
-  insert into public.member_contacts (user_id, email)
-  values (new.id, coalesce(new.email, 'member@mung-deuktem.co.kr'))
+  insert into public.member_contacts (user_id, email, phone)
+  values (new.id, v_email, coalesce(v_phone, ''))
   on conflict (user_id) do nothing;
 
   insert into public.points_history (user_id, label, amount, type)
@@ -548,7 +630,7 @@ create table if not exists public.products (
   old_price integer check (old_price is null or old_price >= 0),
   rating numeric(2,1) not null default 5.0 check (rating between 0 and 5),
   reviews integer not null default 0 check (reviews >= 0),
-  badge text not null default '' check (char_length(badge) <= 30),
+  badge text not null default '' check (char_length(badge) <= 120),
   description text not null default '' check (char_length(description) <= 1000),
   image text not null default '' check (char_length(image) <= 500),
   detail_content text not null default '' check (char_length(detail_content) <= 10000),
@@ -565,6 +647,10 @@ begin
   alter table public.products
     add constraint products_category_check
     check (category in ('사료', '간식', '위생', '놀이', '의류'));
+  alter table public.products drop constraint if exists products_badge_check;
+  alter table public.products
+    add constraint products_badge_check
+    check (char_length(badge) <= 120);
   alter table public.products
     add column if not exists detail_content text not null default '';
   alter table public.products

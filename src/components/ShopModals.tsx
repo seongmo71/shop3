@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import { ChevronDown, ChevronUp, Minus, Plus, Search, X } from 'lucide-react';
 import { tierMetadata, WON_PER_POINT } from '../data/catalog';
+import { formatAuthAccountLabel, isInternalAuthEmail } from '../lib/authUtils';
 import { fetchOrderItems } from '../lib/memberService';
 import {
   CartItem,
@@ -270,16 +271,15 @@ export function MemberModal({
                   ? `${
                       (authUser.user_metadata?.full_name as string | undefined) ||
                       (authUser.user_metadata?.name as string | undefined) ||
-                      authUser.email?.split('@')[0] ||
-                      '회원'
+                      formatAuthAccountLabel(authUser)
                     }님의 계정`
                   : '회원 계정 및 포인트'}
             </h2>
             <p className="text-xs text-[#756F67] mt-1">
               {profile
-                ? `${tierMetadata[profile.tier].label} · 1P = ${WON_PER_POINT}원으로 결제 시 사용 가능`
+                ? `${tierMetadata[profile.tier].label}${profile.username ? ` · 아이디 ${profile.username}` : ''} · 1P = ${WON_PER_POINT}원으로 결제 시 사용 가능`
                 : authUser
-                  ? `${authUser.email} 로그인됨 · Supabase 테이블 생성 후 3,000P가 표시됩니다.`
+                  ? `${formatAuthAccountLabel(authUser)} 로그인됨 · Supabase 테이블 생성 후 3,000P가 표시됩니다.`
                   : '로그인 후 포인트 적립 및 주문 내역을 확인할 수 있습니다.'}
             </p>
           </div>
@@ -577,14 +577,35 @@ export function MemberModal({
                   {nameMsg && <p className="text-xs text-[#9A4329] mt-1">{nameMsg}</p>}
                 </div>
 
-                <div className="border-t border-[#EAE4DB] pt-4">
-                  <p className="text-xs uppercase text-[#756F67] mb-1.5">이메일 주소</p>
-                  <input
-                    type="email"
-                    readOnly
-                    value={contact?.email || authUser.email || ''}
-                    className="w-full px-3 py-2 border border-[#E5DFD5] text-sm bg-[#F4F1EA] text-[#57524C] outline-none"
-                  />
+                <div className="border-t border-[#EAE4DB] pt-4 space-y-3">
+                  {profile?.username && (
+                    <div>
+                      <p className="text-xs uppercase text-[#756F67] mb-1.5">아이디</p>
+                      <input
+                        type="text"
+                        readOnly
+                        value={profile.username}
+                        className="w-full px-3 py-2 border border-[#E5DFD5] text-sm bg-[#F4F1EA] text-[#57524C] outline-none"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-xs uppercase text-[#756F67] mb-1.5">이메일 주소</p>
+                    <input
+                      type="email"
+                      readOnly
+                      value={
+                        contact?.email && !isInternalAuthEmail(contact.email)
+                          ? contact.email
+                          : authUser.email && !isInternalAuthEmail(authUser.email)
+                            ? authUser.email
+                            : typeof authUser.user_metadata?.contact_email === 'string'
+                              ? authUser.user_metadata.contact_email
+                              : ''
+                      }
+                      className="w-full px-3 py-2 border border-[#E5DFD5] text-sm bg-[#F4F1EA] text-[#57524C] outline-none"
+                    />
+                  </div>
                 </div>
 
                 <div>
