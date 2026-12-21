@@ -11,6 +11,7 @@ import {
   RefreshCw,
   ShoppingBag,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { tierMetadata } from '../data/catalog';
 import {
@@ -26,6 +27,7 @@ import {
   sanitizeImageUrl,
   updateAdminMemberTier,
   updateAdminOrderStatus,
+  uploadProductImage,
 } from '../lib/adminService';
 import {
   AdminMemberRecord,
@@ -125,6 +127,11 @@ export function AdminPage({
   const [prodBadge, setProdBadge] = useState('');
   const [prodDescription, setProdDescription] = useState('');
   const [prodImage, setProdImage] = useState('');
+  const [prodDetailContent, setProdDetailContent] = useState('');
+  const [prodDetailImages, setProdDetailImages] = useState<string[]>([]);
+  const [detailImageInput, setDetailImageInput] = useState('');
+  const [mainImageUploading, setMainImageUploading] = useState(false);
+  const [detailImagesUploading, setDetailImagesUploading] = useState(false);
   const [prodActive, setProdActive] = useState(true);
   const [prodBusy, setProdBusy] = useState(false);
   const [confirmDeleteProdId, setConfirmDeleteProdId] = useState<number | null>(null);
@@ -317,6 +324,9 @@ export function AdminPage({
     setProdBadge('');
     setProdDescription('');
     setProdImage('');
+    setProdDetailContent('');
+    setProdDetailImages([]);
+    setDetailImageInput('');
     setProdActive(true);
   };
 
@@ -330,7 +340,85 @@ export function AdminPage({
     setProdBadge(product.badge);
     setProdDescription(product.description);
     setProdImage(product.image);
+    setProdDetailContent(product.detailContent ?? '');
+    setProdDetailImages(product.detailImages ?? []);
+    setDetailImageInput('');
     setProdActive(product.isActive);
+  };
+
+  const handleUploadMainImage = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setMainImageUploading(true);
+    try {
+      const publicUrl = await uploadProductImage(file, 'main');
+      setProdImage(publicUrl);
+      showToast('대표 이미지를 업로드했습니다. 저장하기 버튼을 눌러 반영해 주세요.');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '대표 이미지 업로드 실패');
+    } finally {
+      setMainImageUploading(false);
+    }
+  };
+
+  const handleUploadDetailImages = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const fileArray = Array.from(files);
+    const remainingSlots = Math.max(0, 30 - prodDetailImages.length);
+    if (remainingSlots === 0) {
+      showToast('상세 이미지는 최대 30장까지 등록할 수 있습니다.');
+      return;
+    }
+    const targetFiles = fileArray.slice(0, remainingSlots);
+    setDetailImagesUploading(true);
+    try {
+      const uploadedUrls: string[] = [];
+      for (const file of targetFiles) {
+        const publicUrl = await uploadProductImage(file, 'detail');
+        uploadedUrls.push(publicUrl);
+      }
+      setProdDetailImages((prev) => [...prev, ...uploadedUrls]);
+      showToast(
+        `상세 이미지 ${uploadedUrls.length}장을 업로드했습니다. 저장하기 버튼을 눌러 반영해 주세요.`,
+      );
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '상세 이미지 업로드 실패');
+    } finally {
+      setDetailImagesUploading(false);
+    }
+  };
+
+  const handleAddDetailImageUrl = () => {
+    const raw = detailImageInput.trim();
+    if (!raw) return;
+    if (prodDetailImages.length >= 30) {
+      showToast('상세 이미지는 최대 30장까지 등록할 수 있습니다.');
+      return;
+    }
+    try {
+      const safe = sanitizeImageUrl(raw);
+      if (!safe) return;
+      setProdDetailImages((prev) => [...prev, safe]);
+      setDetailImageInput('');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '올바른 이미지 경로 또는 URL을 입력해 주세요.');
+    }
+  };
+
+  const handleMoveDetailImage = (index: number, direction: -1 | 1) => {
+    setProdDetailImages((prev) => {
+      const nextIndex = index + direction;
+      if (nextIndex < 0 || nextIndex >= prev.length) return prev;
+      const copy = [...prev];
+      const temp = copy[index];
+      copy[index] = copy[nextIndex];
+      copy[nextIndex] = temp;
+      return copy;
+    });
+  };
+
+  const handleRemoveDetailImage = (index: number) => {
+    setProdDetailImages((prev) => prev.filter((_, idx) => idx !== index));
   };
 
   const handleSubmitProduct = async (event: FormEvent) => {
@@ -347,6 +435,8 @@ export function AdminPage({
         badge: prodBadge,
         description: prodDescription,
         image: prodImage,
+        detailContent: prodDetailContent,
+        detailImages: prodDetailImages,
         isActive: prodActive,
       });
       setProducts((prev) => {
@@ -1037,14 +1127,32 @@ export function AdminPage({
               </div>
               <div className="space-y-1.5">
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-[#756F67]">이미지 경로 또는 URL</span>
-                  <div className="flex items-center gap-2.5">
+                  <span className="text-[11px] text-[#756F67]">대표 이미지 업로드 또는 경로/URL</span>
+                  <div className="flex flex-wrap items-center gap-2">
                     <input
                       value={prodImage}
                       onChange={(e) => setProdImage(e.target.value)}
-                      placeholder="public\images\products\snack1.jpg 또는 https://..."
-                      className="flex-1 h-9 px-2.5 border border-[#D4CCC0]"
+                      placeholder="파일 업로드 또는 public\images\products\snack1.jpg"
+                      className="flex-1 min-w-[200px] h-9 px-2.5 border border-[#D4CCC0]"
                     />
+                    <label
+                      className={`h-9 px-3 border border-[#1C1B19] bg-white text-[#1C1B19] font-medium inline-flex items-center gap-1.5 hover:bg-[#FAF9F6] cursor-pointer whitespace-nowrap shrink-0 ${
+                        mainImageUploading ? 'opacity-50 pointer-events-none' : ''
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      {mainImageUploading ? '업로드 중...' : '파일 업로드'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        className="sr-only"
+                        disabled={mainImageUploading}
+                        onChange={(e) => {
+                          void handleUploadMainImage(e.target.files);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
                     {(() => {
                       let previewSrc = '';
                       try {
@@ -1067,21 +1175,151 @@ export function AdminPage({
                   </div>
                 </label>
                 <p className="text-[11px] text-[#756F67]">
-                  <code className="font-mono">public\images\products\snack1.jpg</code> 또는{' '}
-                  <code className="font-mono">images/products/snack1.jpg</code>처럼 입력하면 자동으로{' '}
-                  <code className="font-mono">/images/products/snack1.jpg</code>로 저장됩니다.
+                  JPG/PNG/WEBP/GIF (최대 10MB) 파일을 Supabase Storage에 직접 업로드하거나 경로/URL을 입력할 수 있습니다.
                 </p>
               </div>
               <label className="block space-y-1">
-                <span className="text-[11px] text-[#756F67]">상품 설명</span>
+                <span className="text-[11px] text-[#756F67]">간단 소개 (상품 상단 표시)</span>
                 <textarea
-                  rows={3}
+                  rows={2}
                   value={prodDescription}
                   onChange={(e) => setProdDescription(e.target.value)}
                   className="w-full p-2.5 border border-[#D4CCC0] resize-y"
                 />
               </label>
-              <div className="flex justify-end gap-2">
+
+              {/* Detail Page Editor (Text + Multiple Long Images) */}
+              <div className="border-t border-[#EAE4DB] pt-4 space-y-4">
+                <div>
+                  <h3 className="text-xs font-semibold text-[#1C1B19]">
+                    상세 페이지 관리 (한 번에 저장)
+                  </h3>
+                  <p className="text-[11px] text-[#756F67] mt-0.5">
+                    상품 상세 페이지 하단에 노출될 상세 설명 글과 세로로 긴 안내 이미지(여러 장)를 등록합니다.
+                  </p>
+                </div>
+
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-[#756F67]">상세 설명 글</span>
+                  <textarea
+                    rows={5}
+                    value={prodDetailContent}
+                    onChange={(e) => setProdDetailContent(e.target.value)}
+                    placeholder="원료, 특징, 급여 방법, 보관 유의사항 등 상세 안내 글을 입력하세요."
+                    className="w-full p-2.5 border border-[#D4CCC0] resize-y leading-relaxed"
+                  />
+                </label>
+
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-[#756F67]">
+                      상세 이미지 ({prodDetailImages.length} / 30장)
+                    </span>
+                    <label
+                      className={`h-8 px-3 bg-[#1C1B19] text-white font-medium inline-flex items-center gap-1.5 hover:bg-[#33312E] cursor-pointer whitespace-nowrap shrink-0 ${
+                        detailImagesUploading ? 'opacity-50 pointer-events-none' : ''
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      {detailImagesUploading ? '업로드 중...' : '상세 이미지 여러 장 업로드'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        multiple
+                        className="sr-only"
+                        disabled={detailImagesUploading}
+                        onChange={(e) => {
+                          void handleUploadDetailImages(e.target.files);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  {/* Optional path/URL quick append for easy switching later */}
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={detailImageInput}
+                      onChange={(e) => setDetailImageInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddDetailImageUrl();
+                        }
+                      }}
+                      placeholder="경로 또는 URL 직접 추가 (예: public\images\products\detail1.jpg)"
+                      className="flex-1 h-8 px-2.5 border border-[#D4CCC0]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddDetailImageUrl}
+                      className="h-8 px-3 border border-[#D4CCC0] bg-white text-[#1C1B19] font-medium hover:bg-[#FAF9F6] cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      추가
+                    </button>
+                  </div>
+
+                  {prodDetailImages.length === 0 ? (
+                    <p className="text-[11px] text-[#756F67] py-4 text-center border border-dashed border-[#D4CCC0] bg-[#FAF9F6]">
+                      등록된 상세 이미지가 없습니다. 위 버튼으로 여러 장을 한 번에 업로드하거나 경로를 추가하세요.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {prodDetailImages.map((imgUrl, index) => (
+                        <li
+                          key={`${imgUrl}-${index}`}
+                          className="flex items-center gap-3 p-2 border border-[#EAE4DB] bg-[#FAF9F6]"
+                        >
+                          <span className="text-[11px] font-semibold text-[#756F67] tabular-nums w-6 text-center shrink-0">
+                            {String(index + 1).padStart(2, '0')}
+                          </span>
+                          <div className="w-12 h-12 bg-white border border-[#EAE4DB] overflow-hidden shrink-0">
+                            <img
+                              src={imgUrl}
+                              alt={`상세 이미지 ${index + 1}`}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <span className="flex-1 min-w-0 truncate text-[11px] text-[#57524C] font-mono">
+                            {imgUrl}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              disabled={index === 0}
+                              onClick={() => handleMoveDetailImage(index, -1)}
+                              aria-label="위로 이동"
+                              className="w-7 h-7 border border-[#D4CCC0] bg-white flex items-center justify-center hover:bg-[#EFECE5] disabled:opacity-30 cursor-pointer"
+                            >
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={index === prodDetailImages.length - 1}
+                              onClick={() => handleMoveDetailImage(index, 1)}
+                              aria-label="아래로 이동"
+                              className="w-7 h-7 border border-[#D4CCC0] bg-white flex items-center justify-center hover:bg-[#EFECE5] disabled:opacity-30 cursor-pointer"
+                            >
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveDetailImage(index)}
+                              aria-label="상세 이미지 삭제"
+                              className="w-7 h-7 border border-[#E7C2B8] bg-white text-[#9A4329] flex items-center justify-center hover:bg-[#FDF4F2] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setEditingProductId(null)}
@@ -1091,7 +1329,7 @@ export function AdminPage({
                 </button>
                 <button
                   type="submit"
-                  disabled={prodBusy}
+                  disabled={prodBusy || mainImageUploading || detailImagesUploading}
                   className="px-4 h-9 bg-[#9A4329] text-white font-medium hover:bg-[#823620] disabled:opacity-50 cursor-pointer"
                 >
                   {prodBusy ? '저장 중...' : '저장하기'}
@@ -1144,6 +1382,11 @@ export function AdminPage({
                       </div>
                       <p className="text-[#57524C]">
                         {product.category} · {product.option || '-'}
+                        {product.detailImages && product.detailImages.length > 0 && (
+                          <span className="ml-2 text-[#756F67] tabular-nums">
+                            · 상세 이미지 {product.detailImages.length}장
+                          </span>
+                        )}
                       </p>
                       <p className="text-[#1C1B19] font-medium tabular-nums">
                         {product.price.toLocaleString()}원

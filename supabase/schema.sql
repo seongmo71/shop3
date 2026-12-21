@@ -551,6 +551,8 @@ create table if not exists public.products (
   badge text not null default '' check (char_length(badge) <= 30),
   description text not null default '' check (char_length(description) <= 1000),
   image text not null default '' check (char_length(image) <= 500),
+  detail_content text not null default '' check (char_length(detail_content) <= 10000),
+  detail_images text[] not null default '{}',
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -562,6 +564,10 @@ begin
   alter table public.products
     add constraint products_category_check
     check (category in ('사료', '간식', '위생', '놀이', '의류'));
+  alter table public.products
+    add column if not exists detail_content text not null default '';
+  alter table public.products
+    add column if not exists detail_images text[] not null default '{}';
 end $$;
 
 alter table public.products enable row level security;
@@ -865,7 +871,45 @@ grant execute on function public.admin_update_order_status(uuid, text, text) to 
 grant execute on function public.admin_adjust_member_points(uuid, integer, text) to authenticated;
 grant execute on function public.admin_update_member_tier(uuid, text) to authenticated;
 
--- 12-14. 최초 관리자 계정 지정 방법 (SQL Editor에서 본인 이메일로 1회 실행):
+-- 12-14. 상품 이미지용 Supabase Storage 버킷 (공개 조회 + 관리자만 업로드/수정/삭제)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'product-images',
+  'product-images',
+  true,
+  10485760,
+  array['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+)
+on conflict (id) do update set
+  public = true,
+  file_size_limit = 10485760,
+  allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+drop policy if exists "product_images_public_select" on storage.objects;
+create policy "product_images_public_select"
+  on storage.objects for select
+  using (bucket_id = 'product-images');
+
+drop policy if exists "product_images_admin_insert" on storage.objects;
+create policy "product_images_admin_insert"
+  on storage.objects for insert
+  to authenticated
+  with check (bucket_id = 'product-images' and public.is_admin());
+
+drop policy if exists "product_images_admin_update" on storage.objects;
+create policy "product_images_admin_update"
+  on storage.objects for update
+  to authenticated
+  using (bucket_id = 'product-images' and public.is_admin())
+  with check (bucket_id = 'product-images' and public.is_admin());
+
+drop policy if exists "product_images_admin_delete" on storage.objects;
+create policy "product_images_admin_delete"
+  on storage.objects for delete
+  to authenticated
+  using (bucket_id = 'product-images' and public.is_admin());
+
+-- 12-15. 최초 관리자 계정 지정 방법 (SQL Editor에서 본인 이메일로 1회 실행):
 -- update public.member_profiles
 -- set role = 'admin', updated_at = now()
 -- where id = (select id from auth.users where email = '여기에_관리자_이메일');

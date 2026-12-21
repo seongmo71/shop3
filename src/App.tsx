@@ -1021,6 +1021,44 @@ export default function App() {
                     </div>
                   </div>
                 </div>
+
+                {(product.detailContent?.trim() || (product.detailImages && product.detailImages.length > 0)) && (
+                  <div className="mt-14 pt-10 border-t border-[#EAE4DB] space-y-8">
+                    <div className="border-b border-[#EAE4DB] pb-4">
+                      <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Product Details</p>
+                      <h2
+                        className="text-2xl font-medium mt-1 text-[#1C1B19]"
+                        style={{ fontFamily: 'var(--font-display)' }}
+                      >
+                        상품 상세 정보
+                      </h2>
+                    </div>
+
+                    {product.detailContent?.trim() && (
+                      <div className="max-w-3xl mx-auto bg-white border border-[#EAE4DB] p-6 sm:p-8">
+                        <p className="text-sm sm:text-[15px] text-[#3F3B36] leading-8 whitespace-pre-line">
+                          {product.detailContent}
+                        </p>
+                      </div>
+                    )}
+
+                    {product.detailImages && product.detailImages.length > 0 && (
+                      <div className="max-w-3xl mx-auto bg-white border border-[#EAE4DB] overflow-hidden">
+                        {product.detailImages.map((imgSrc, index) => (
+                          <img
+                            key={`${imgSrc}-${index}`}
+                            src={imgSrc}
+                            alt={`${product.name} 상세 이미지 ${index + 1}`}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-auto block"
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </section>
             );
           })()

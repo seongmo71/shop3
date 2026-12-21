@@ -104,6 +104,89 @@ export function sanitizeImageUrl(raw: string): string {
   return `/${normalized}`;
 }
 
+const PRODUCT_IMAGE_BUCKET = 'product-images';
+const MAX_PRODUCT_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB
+const ALLOWED_IMAGE_MIME_TYPES: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+
+const BASE_PRODUCT_COLUMNS =
+  'id, category, name, option, price, old_price, rating, reviews, badge, description, image, is_active, created_at, updated_at';
+const FULL_PRODUCT_COLUMNS = `${BASE_PRODUCT_COLUMNS}, detail_content, detail_images`;
+
+function isMissingDetailColumnError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const msg = (error.message || '').toLowerCase();
+  return (
+    error.code === '42703' ||
+    msg.includes('detail_content') ||
+    msg.includes('detail_images')
+  );
+}
+
+function normalizeDetailImages(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const result: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    try {
+      const safe = sanitizeImageUrl(item);
+      if (safe) result.push(safe);
+    } catch {
+      // skip invalid entries stored in DB
+    }
+  }
+  return result;
+}
+
+export async function uploadProductImage(
+  file: File,
+  folder: 'main' | 'detail' = 'detail',
+): Promise<string> {
+  const mimeType = file.type.toLowerCase();
+  const ext = ALLOWED_IMAGE_MIME_TYPES[mimeType];
+  if (!ext) {
+    throw new Error('JPG, PNG, WEBP, GIF 이미지 파일만 업로드할 수 있습니다.');
+  }
+  if (file.size <= 0 || file.size > MAX_PRODUCT_IMAGE_BYTES) {
+    throw new Error('이미지 파일 크기는 10MB 이하만 업로드할 수 있습니다.');
+  }
+
+  const randomId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Math.random().toString(36).slice(2)}-${Date.now()}`;
+  const storagePath = `${folder}/${Date.now()}-${randomId}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(PRODUCT_IMAGE_BUCKET)
+    .upload(storagePath, file, {
+      cacheControl: '31536000',
+      contentType: mimeType,
+      upsert: false,
+    });
+
+  if (uploadError) {
+    const msg = (uploadError.message || '').toLowerCase();
+    if (msg.includes('bucket') && msg.includes('not found')) {
+      throw new Error(
+        "Supabase SQL Editor에서 'product-images' 스토리지 버킷 생성 SQL을 먼저 실행해 주세요.",
+      );
+    }
+    throw new Error(uploadError.message || '이미지 업로드에 실패했습니다.');
+  }
+
+  const { data } = supabase.storage.from(PRODUCT_IMAGE_BUCKET).getPublicUrl(storagePath);
+  if (!data?.publicUrl) {
+    throw new Error('업로드된 이미지 주소를 가져오지 못했습니다.');
+  }
+  return data.publicUrl;
+}
+
 function mapProductRow(row: Record<string, unknown>): ManagedProduct {
   return {
     id: Number(row.id),
@@ -118,6 +201,8 @@ function mapProductRow(row: Record<string, unknown>): ManagedProduct {
     badge: String(row.badge ?? ''),
     description: String(row.description ?? ''),
     image: String(row.image ?? ''),
+    detailContent: String(row.detail_content ?? ''),
+    detailImages: normalizeDetailImages(row.detail_images),
     isActive: row.is_active !== false,
     createdAtMs: toMs(row.created_at as string | null | undefined),
     updatedAtMs: toMs(row.updated_at as string | null | undefined),
@@ -183,11 +268,21 @@ function mapOrderRow(row: Record<string, unknown>): OrderRecord {
 // =====================================================================
 
 export async function fetchActiveProducts(): Promise<Product[] | null> {
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('products')
-    .select('id, category, name, option, price, old_price, rating, reviews, badge, description, image, is_active, created_at, updated_at')
+    .select(FULL_PRODUCT_COLUMNS)
     .eq('is_active', true)
     .order('id', { ascending: true });
+
+  if (error && isMissingDetailColumnError(error)) {
+    const fallback = await supabase
+      .from('products')
+      .select(BASE_PRODUCT_COLUMNS)
+      .eq('is_active', true)
+      .order('id', { ascending: true });
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error) {
     if (isMissingSchemaError(error) || error.code === 'MISSING_ENV') {
@@ -286,10 +381,17 @@ export async function loadAdminDashboardData(): Promise<AdminSnapshot> {
         .limit(200),
       supabase
         .from('products')
-        .select(
-          'id, category, name, option, price, old_price, rating, reviews, badge, description, image, is_active, created_at, updated_at',
-        )
-        .order('id', { ascending: true }),
+        .select(FULL_PRODUCT_COLUMNS)
+        .order('id', { ascending: true })
+        .then(async (res) => {
+          if (res.error && isMissingDetailColumnError(res.error)) {
+            return supabase
+              .from('products')
+              .select(BASE_PRODUCT_COLUMNS)
+              .order('id', { ascending: true });
+          }
+          return res;
+        }),
       supabase
         .from('support_notices')
         .select('id, category, pinned, title, content, views, created_at')
@@ -439,6 +541,8 @@ export async function saveAdminProduct(input: {
   badge: string;
   description: string;
   image: string;
+  detailContent?: string;
+  detailImages?: string[];
   isActive: boolean;
 }): Promise<ManagedProduct> {
   const name = input.name.trim().slice(0, 120);
@@ -450,6 +554,10 @@ export async function saveAdminProduct(input: {
       ? Math.floor(Number(input.oldPrice))
       : null;
   const safeImage = sanitizeImageUrl(input.image);
+  const safeDetailImages = (input.detailImages || [])
+    .map((url) => sanitizeImageUrl(url))
+    .filter(Boolean)
+    .slice(0, 30);
 
   const payload = {
     category: input.category,
@@ -460,6 +568,8 @@ export async function saveAdminProduct(input: {
     badge: input.badge.trim().slice(0, 30),
     description: input.description.trim().slice(0, 1000),
     image: safeImage,
+    detail_content: (input.detailContent ?? '').trim().slice(0, 10000),
+    detail_images: safeDetailImages,
     is_active: input.isActive,
     updated_at: new Date().toISOString(),
   };
@@ -471,12 +581,26 @@ export async function saveAdminProduct(input: {
       .eq('id', input.id)
       .select()
       .single();
-    if (error) throw new Error(error.message || '상품 수정에 실패했습니다.');
+    if (error) {
+      if (isMissingDetailColumnError(error)) {
+        throw new Error(
+          'Supabase SQL Editor에서 상세 페이지 컬럼(detail_content, detail_images) 추가 SQL을 먼저 실행해 주세요.',
+        );
+      }
+      throw new Error(error.message || '상품 수정에 실패했습니다.');
+    }
     return mapProductRow(data as Record<string, unknown>);
   }
 
   const { data, error } = await supabase.from('products').insert(payload).select().single();
-  if (error) throw new Error(error.message || '상품 등록에 실패했습니다.');
+  if (error) {
+    if (isMissingDetailColumnError(error)) {
+      throw new Error(
+        'Supabase SQL Editor에서 상세 페이지 컬럼(detail_content, detail_images) 추가 SQL을 먼저 실행해 주세요.',
+      );
+    }
+    throw new Error(error.message || '상품 등록에 실패했습니다.');
+  }
   return mapProductRow(data as Record<string, unknown>);
 }
 

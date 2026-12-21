@@ -87,6 +87,8 @@ export interface Product {
   badge: string;
   description: string;
   image: string;
+  detailContent?: string;
+  detailImages?: string[];
 }
 //메뉴추가
 export interface Category {
