@@ -95,16 +95,12 @@ function ProductImage({ src, alt, className = '' }: { src: string; alt: string; 
 
 function ProductCard({
   product,
-  isLiked,
-  onToggleLike,
   onOrderProduct,
   onAddToCart,
   onOpenProduct,
   compact = false,
 }: {
   product: Product;
-  isLiked: boolean;
-  onToggleLike: (id: number) => void;
   onOrderProduct: (product: Product) => void;
   onAddToCart: (product: Product) => void;
   onOpenProduct: (id: number) => void;
@@ -129,19 +125,6 @@ function ProductCard({
           alt={product.name}
           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
         />
-        <button
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation();
-            onToggleLike(product.id);
-          }}
-          aria-label={isLiked ? '찜 해제' : '찜하기'}
-          className={`absolute bg-white/90 flex items-center justify-center text-[#1C1B19] hover:bg-white transition-colors cursor-pointer ${
-            compact ? 'top-2 right-2 w-8 h-8' : 'top-3 right-3 w-10 h-10'
-          }`}
-        >
-          <Heart className={`${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} ${isLiked ? 'fill-[#9A4329] text-[#9A4329]' : ''}`} />
-        </button>
       </div>
 
       <div className={`flex-1 flex flex-col justify-between ${compact ? 'p-3 space-y-2.5' : 'p-5 space-y-4'}`}>
@@ -161,9 +144,6 @@ function ProductCard({
           {compact && product.option && (
             <p className="text-[11px] text-[#756F67] mt-0.5 truncate">{product.option}</p>
           )}
-          <p className={`text-[#756F67] mt-1 tabular-nums ${compact ? 'text-[11px]' : 'text-xs'}`}>
-            ★ {product.rating} · 리뷰 {product.reviews}
-          </p>
         </div>
 
         <div className={`border-t border-[#F0ECE6] ${compact ? 'pt-2 space-y-2' : 'pt-3 space-y-3'}`}>
@@ -1000,9 +980,6 @@ export default function App() {
                         {product.category} · {product.option} · {product.badge}
                       </p>
                       <h1 className="text-2xl sm:text-3xl font-semibold mt-2 leading-tight">{product.name}</h1>
-                      <p className="text-xs text-[#756F67] mt-2 tabular-nums">
-                        ★ {product.rating} · 리뷰 {product.reviews}개
-                      </p>
                     </div>
 
                     <div className="flex items-baseline gap-2.5 pt-2 border-t border-[#F0ECE6] tabular-nums">
@@ -1146,8 +1123,6 @@ export default function App() {
                           key={product.id}
                           product={product}
                           compact
-                          isLiked={likedIds.includes(product.id)}
-                          onToggleLike={toggleLike}
                           onOrderProduct={handleOrderProduct}
                           onAddToCart={addToCart}
                           onOpenProduct={(id) => navigate(`/product/${id}`)}
@@ -1239,8 +1214,6 @@ export default function App() {
                       <ProductCard
                         key={product.id}
                         product={product}
-                        isLiked={likedIds.includes(product.id)}
-                        onToggleLike={toggleLike}
                         onOrderProduct={handleOrderProduct}
                         onAddToCart={addToCart}
                         onOpenProduct={(id) => navigate(`/product/${id}`)}
@@ -1473,7 +1446,7 @@ export default function App() {
 
             {/* 2. Recommended Products */}
             <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-12" id="products">
-              <div className="mb-8">
+              <div className="border-b border-[#EAE4DB] pb-6 mb-8">
                 <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Curated Collection</p>
                 <h2 className="text-2xl sm:text-3xl font-medium mt-1" style={{ fontFamily: 'var(--font-display)' }}>
                   멍득템 추천 제품
@@ -1490,8 +1463,6 @@ export default function App() {
                     <ProductCard
                       key={product.id}
                       product={product}
-                      isLiked={likedIds.includes(product.id)}
-                      onToggleLike={toggleLike}
                       onOrderProduct={handleOrderProduct}
                       onAddToCart={addToCart}
                       onOpenProduct={(id) => navigate(`/product/${id}`)}
@@ -1501,8 +1472,8 @@ export default function App() {
               )}
             </section>
 
-            {/* 2. Care Guides */}
-            <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-12 border-t border-[#EAE4DB]" id="care-guides">
+            {/* 3. Care Guides */}
+            <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-12" id="care-guides">
               <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
                 <div>
                   <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Care Journal</p>

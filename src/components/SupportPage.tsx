@@ -361,43 +361,17 @@ export function SupportPage({ memberName }: { memberName?: string }) {
   return (
     <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 space-y-10">
       {/* Header */}
-      <div className="border-b border-[#EAE4DB] pb-6 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
-        <div>
-          <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Customer Center</p>
-          <h1
-            className="text-3xl font-medium mt-1"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            고객센터
-          </h1>
-          <p className="text-sm text-[#57524C] mt-2">
-            공지사항과 자주 묻는 질문, 1:1 문의를 확인하실 수 있습니다.
-          </p>
-        </div>
-
-        <div className="grid sm:grid-cols-3 gap-4 lg:gap-6 text-xs bg-white border border-[#EAE4DB] px-5 py-4">
-          <div className="flex items-start gap-2.5">
-            <Phone className="w-4 h-4 text-[#9A4329] shrink-0 mt-0.5" />
-            <div>
-              <p className="text-[#756F67]">전화 상담</p>
-              <p className="font-semibold text-[#1C1B19] mt-0.5 tabular-nums">070-4833-6890</p>
-            </div>
-          </div>
-          <div className="flex items-start gap-2.5">
-            <Mail className="w-4 h-4 text-[#9A4329] shrink-0 mt-0.5" />
-            <div>
-              <p className="text-[#756F67]">이메일 문의</p>
-              <p className="font-semibold text-[#1C1B19] mt-0.5">support@mung-deuktem.co.kr</p>
-            </div>
-          </div>
-          <div className="flex items-start gap-2.5">
-            <Clock className="w-4 h-4 text-[#9A4329] shrink-0 mt-0.5" />
-            <div>
-              <p className="text-[#756F67]">운영 시간</p>
-              <p className="font-semibold text-[#1C1B19] mt-0.5 tabular-nums">평일 09:00 – 18:00</p>
-            </div>
-          </div>
-        </div>
+      <div className="pb-2">
+        <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Customer Center</p>
+        <h1
+          className="text-3xl font-medium mt-1"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          고객센터
+        </h1>
+        <p className="text-sm text-[#57524C] mt-2">
+          공지사항과 자주 묻는 질문, 1:1 문의를 확인하실 수 있습니다.
+        </p>
       </div>
 
       {/* Board Tabs: 공지사항 | Q&A */}
@@ -721,6 +695,31 @@ export function SupportPage({ memberName }: { memberName?: string }) {
             />
           </div>
         )}
+      </div>
+
+      {/* Contact Info (Bottom) */}
+      <div className="grid sm:grid-cols-3 gap-4 lg:gap-6 text-xs bg-white border border-[#EAE4DB] px-5 py-4">
+        <div className="flex items-start gap-2.5">
+          <Phone className="w-4 h-4 text-[#9A4329] shrink-0 mt-0.5" />
+          <div>
+            <p className="text-[#756F67]">전화 상담</p>
+            <p className="font-semibold text-[#1C1B19] mt-0.5 tabular-nums">070-4833-6890</p>
+          </div>
+        </div>
+        <div className="flex items-start gap-2.5">
+          <Mail className="w-4 h-4 text-[#9A4329] shrink-0 mt-0.5" />
+          <div>
+            <p className="text-[#756F67]">이메일 문의</p>
+            <p className="font-semibold text-[#1C1B19] mt-0.5">support@mung-deuktem.co.kr</p>
+          </div>
+        </div>
+        <div className="flex items-start gap-2.5">
+          <Clock className="w-4 h-4 text-[#9A4329] shrink-0 mt-0.5" />
+          <div>
+            <p className="text-[#756F67]">운영 시간</p>
+            <p className="font-semibold text-[#1C1B19] mt-0.5 tabular-nums">평일 09:00 – 18:00</p>
+          </div>
+        </div>
       </div>
     </section>
   );
