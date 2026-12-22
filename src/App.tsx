@@ -1155,7 +1155,7 @@ export default function App() {
                       <em className="italic font-normal text-[#9A4329]">커지는 기분 좋은 혜택.</em>
                     </h1>
                     <p className="text-sm sm:text-base text-[#57524C] leading-relaxed max-w-md">
-                       반려인과 아이의 꾸준한 일상에 감사를 담아 등급별 추가 활인과 무료 배송 혜택을 드립니.
+                       반려인과 아이의 꾸준한 일상에 감사를 담아 등급별 추가 활인과 무료 배송 혜택을 드립니다.
                     </p>
                   </div>
 
