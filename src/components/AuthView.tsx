@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import { ArrowLeft, Check, ChevronDown, ChevronUp, MailCheck } from 'lucide-react';
 import {
@@ -11,6 +11,7 @@ import {
   resolveSignInAuthEmail,
   sanitizePhone,
 } from '../lib/authUtils';
+import { createGoogleNoncePair, loadGoogleIdentityScript } from '../lib/googleAuth';
 import { checkUsernameAvailable, ensureMemberAccount } from '../lib/memberService';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
@@ -22,7 +23,9 @@ interface AuthViewProps {
 }
 
 const POST_LOGIN_PATH_KEY = 'mung-shop-post-login-path';
-const FIXED_LOGIN_REDIRECT_URL = 'https://mung-deuktem.shop';
+const GOOGLE_CLIENT_ID =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+  '197175936633-re0upfuvfj4vpv4j2mlkjut9sdvri731.apps.googleusercontent.com';
 const NAVER_CLIENT_ID = import.meta.env.VITE_NAVER_CLIENT_ID || 'Mx1o1nTVJQwbeYObvHif';
 
 export function startNaverOAuth(postLoginPath?: string): void {
@@ -118,6 +121,11 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false);
   const [socialError, setSocialError] = useState('');
+  const [googleBtnState, setGoogleBtnState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [googleInitKey, setGoogleInitKey] = useState(0);
+  const googleButtonRef = useRef<HTMLDivElement | null>(null);
+  const callbacksRef = useRef({ onNavigate, onRefreshMember });
+  callbacksRef.current = { onNavigate, onRefreshMember };
 
   const allAgreed = agreeService && agreePrivacy && agreeMarketing;
 
@@ -170,36 +178,136 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    setBusy(true);
-    setMessage('');
-    setIsError(false);
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: FIXED_LOGIN_REDIRECT_URL,
-        },
-      });
-      if (error) {
-        setIsError(true);
-        const msg = error.message.toLowerCase();
-        if (error.code === 'MISSING_ENV') {
-          setMessage(error.message);
-        } else if (msg.includes('provider is not enabled') || msg.includes('unsupported provider')) {
-          setMessage(
-            'Google 소셜 로그인은 Supabase Dashboard > Authentication > Providers에서 Google을 활성화하면 사용할 수 있습니다.',
-          );
-        } else {
-          setMessage(error.message || 'Google 로그인을 시작하지 못했습니다.');
+  useEffect(() => {
+    let cancelled = false;
+    const container = googleButtonRef.current;
+    if (!container) return;
+
+    const setupGoogleButton = async () => {
+      if (!GOOGLE_CLIENT_ID) {
+        setGoogleBtnState('error');
+        return;
+      }
+
+      setGoogleBtnState('loading');
+      try {
+        await loadGoogleIdentityScript();
+        if (cancelled) return;
+
+        const { rawNonce, hashedNonce } = await createGoogleNoncePair();
+        if (cancelled) return;
+
+        const gsi = window.google?.accounts?.id;
+        if (!gsi) {
+          throw new Error('Google 로그인 모듈을 초기화하지 못했습니다.');
+        }
+
+        gsi.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          nonce: hashedNonce,
+          ux_mode: 'popup',
+          auto_select: false,
+          cancel_on_tap_outside: true,
+          callback: async (response) => {
+            if (cancelled) return;
+            if (!response?.credential) {
+              setSocialError('Google 인증 정보를 받지 못했습니다. 다시 시도해 주세요.');
+              setGoogleInitKey((k) => k + 1);
+              return;
+            }
+
+            setBusy(true);
+            setSocialError('');
+            setMessage('');
+            setIsError(false);
+
+            try {
+              const { data, error } = await supabase.auth.signInWithIdToken({
+                provider: 'google',
+                token: response.credential,
+                nonce: rawNonce,
+              });
+
+              if (error) {
+                const msg = error.message.toLowerCase();
+                if (error.code === 'MISSING_ENV') {
+                  setSocialError(error.message);
+                } else if (
+                  msg.includes('provider is not enabled') ||
+                  msg.includes('unsupported provider')
+                ) {
+                  setSocialError(
+                    'Google 로그인은 Supabase Dashboard > Authentication > Sign In / Providers에서 Google을 활성화하면 사용할 수 있습니다.',
+                  );
+                } else if (msg.includes('audience') || msg.includes('client id')) {
+                  setSocialError(
+                    'Supabase Google 설정의 Client ID가 현재 Google OAuth Client ID와 일치하는지 확인해 주세요.',
+                  );
+                } else if (msg.includes('nonce')) {
+                  setSocialError('보안 검증(nonce)이 만료되었습니다. 버튼을 다시 눌러 주세요.');
+                } else {
+                  setSocialError(error.message || 'Google 로그인에 실패했습니다.');
+                }
+                setGoogleInitKey((k) => k + 1);
+                return;
+              }
+
+              const metaName =
+                (data.user?.user_metadata?.full_name as string | undefined)?.trim() ||
+                (data.user?.user_metadata?.name as string | undefined)?.trim() ||
+                undefined;
+              await ensureMemberAccount(metaName);
+              await callbacksRef.current.onRefreshMember();
+              callbacksRef.current.onNavigate(consumePostLoginPath());
+            } catch (err) {
+              setSocialError(
+                err instanceof Error ? err.message : 'Google 로그인 처리 중 오류가 발생했습니다.',
+              );
+              setGoogleInitKey((k) => k + 1);
+            } finally {
+              if (!cancelled) setBusy(false);
+            }
+          },
+        });
+
+        container.innerHTML = '';
+        const measuredWidth = container.parentElement?.clientWidth || container.clientWidth || 360;
+        const safeWidth = Math.min(400, Math.max(240, Math.floor(measuredWidth)));
+
+        gsi.renderButton(container, {
+          type: 'standard',
+          theme: 'outline',
+          size: 'large',
+          text: 'continue_with',
+          shape: 'rectangular',
+          logo_alignment: 'left',
+          width: safeWidth,
+          locale: 'ko',
+        });
+
+        if (!cancelled) {
+          setGoogleBtnState('ready');
+        }
+      } catch {
+        if (!cancelled) {
+          setGoogleBtnState('error');
         }
       }
-    } catch {
-      setIsError(true);
-      setMessage('Google 로그인 중 오류가 발생했습니다.');
-    } finally {
-      setBusy(false);
-    }
+    };
+
+    void setupGoogleButton();
+
+    return () => {
+      cancelled = true;
+      if (container) {
+        container.innerHTML = '';
+      }
+    };
+  }, [googleInitKey, mode]);
+
+  const handleGoogleFallbackClick = () => {
+    setSocialError('');
+    setGoogleInitKey((k) => k + 1);
   };
 
   const handleNaverSignIn = () => {
@@ -775,20 +883,32 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
           </div>
 
           <div className="space-y-2.5">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleGoogleSignIn}
-              className="w-full py-3 px-4 border border-[#1C1B19] bg-white text-[#1C1B19] text-sm font-medium hover:bg-[#FAF9F6] transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="currentColor"
-                  d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
-                />
-              </svg>
-              Google 계정으로 계속하기
-            </button>
+            <div className="w-full">
+              <div
+                ref={googleButtonRef}
+                className={`w-full flex justify-center min-h-[40px] ${
+                  busy ? 'opacity-50 pointer-events-none' : ''
+                } ${googleBtnState === 'ready' ? '' : 'hidden'}`}
+              />
+              {googleBtnState !== 'ready' && (
+                <button
+                  type="button"
+                  disabled={busy || googleBtnState === 'loading'}
+                  onClick={handleGoogleFallbackClick}
+                  className="w-full py-3 px-4 border border-[#1C1B19] bg-white text-[#1C1B19] text-sm font-medium hover:bg-[#FAF9F6] transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
+                    />
+                  </svg>
+                  {googleBtnState === 'loading'
+                    ? 'Google 로그인 준비 중...'
+                    : 'Google 계정으로 계속하기 (다시 시도)'}
+                </button>
+              )}
+            </div>
             <button
               type="button"
               disabled={busy}

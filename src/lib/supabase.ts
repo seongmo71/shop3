@@ -58,6 +58,7 @@ function createOfflineSupabaseStub(): SupabaseClient {
       }),
       signOut: async () => ({ error: null }),
       signInWithOAuth: async () => ({ data: { provider: 'google', url: null }, error: missingEnvError }),
+      signInWithIdToken: async () => ({ data: { user: null, session: null }, error: missingEnvError }),
       signUp: async () => ({ data: { user: null, session: null }, error: missingEnvError }),
       signInWithPassword: async () => ({ data: { user: null, session: null }, error: missingEnvError }),
     },
