@@ -5,17 +5,14 @@
   
  브라우저에서 http://localhost:3000으로 들어가면 됩
 
-git add .
-git add -u  수정한 파일만
 
-git commit -m "케어페이지 수정"
+git add -u  수정한 파일
+
+git commit -m "홈페이지내용1"
 git push -u origin main
 
-git clone https://github.com/seongmo71/shop3   내려받기
+git pull origin main  내려받기
 
-로컬 파일 무시하고 내려 받기1
-git fetch origin
-git reset --hard origin/main
 
 
 
