@@ -1,0 +1,45 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # 3일마다 00:17 UTC (한국시간 09:17) 실행 — 정각 지연 회피
+    - cron: '17 0 */3 * *'
+  # GitHub Actions 탭에서 수동으로 즉시 테스트 가능
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping Supabase products table (limit=1)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
+            echo "::error::GitHub Secrets(SUPABASE_URL, SUPABASE_ANON_KEY)를 먼저 등록해 주세요."
+            exit 1
+          fi
+
+          BASE_URL="${SUPABASE_URL%/}"
+          ENDPOINT="${BASE_URL}/rest/v1/products?select=id&limit=1"
+
+          HEADERS=(-H "apikey: ${SUPABASE_ANON_KEY}")
+          # 기존 JWT anon 키(eyJ...)는 Authorization 헤더도 함께 전달하고,
+          # 신규 sb_publishable_ 키는 apikey 헤더만 전달해 양쪽 모두 호환되게 처리
+          if [[ "${SUPABASE_ANON_KEY}" == eyJ* ]]; then
+            HEADERS+=(-H "Authorization: Bearer ${SUPABASE_ANON_KEY}")
+          fi
+
+          HTTP_CODE=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 20 "${HEADERS[@]}" "${ENDPOINT}")
+          echo "Supabase keep-alive HTTP status: ${HTTP_CODE}"
+
+          if [ "${HTTP_CODE}" -lt 200 ] || [ "${HTTP_CODE}" -ge 300 ]; then
+            echo "::error::Supabase keep-alive 요청 실패 (HTTP ${HTTP_CODE})"
+            exit 1
+          fi

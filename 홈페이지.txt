@@ -13,7 +13,7 @@ git push -u origin main
 
 git clone https://github.com/seongmo71/shop3   내려받기
 
-로컬 파일 무시하고 내려 받기
+로컬 파일 무시하고 내려 받기1
 git fetch origin
 git reset --hard origin/main
 
