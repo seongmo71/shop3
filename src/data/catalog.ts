@@ -187,12 +187,12 @@ export const tierMetadata: Record<
     label: '골드로그',
     badge: '누적 20만원 이상',
     thresholdWon: 200000,
-    perk: '매월 무료배송 쿠폰 2매 · 우선 상담',
+    perk: '기념일을 등록 · 축하 쿠폰 1매 제공',
   },
   vip: {
     label: 'VIP 멤버',
     badge: '누적 50만원 이상',
     thresholdWon: 500000,
-    perk: '상시 우선 배송 · 신제품 사전 체험',
+    perk: '상시 우선 배송 · 매월 무료배송 쿠폰 2매',
   },
 };
