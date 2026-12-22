@@ -1155,7 +1155,7 @@ export default function App() {
                       <em className="italic font-normal text-[#9A4329]">커지는 기분 좋은 혜택.</em>
                     </h1>
                     <p className="text-sm sm:text-base text-[#57524C] leading-relaxed max-w-md">
-                       반려인과 아이의 꾸준한 일상에 감사를 담아 준비했습니다.
+                       반려인과 아이의 꾸준한 일상에 감사를 담아 등급별 추가 활인과 무료 배송 혜택을 드립니.
                     </p>
                   </div>
 
@@ -1250,7 +1250,7 @@ export default function App() {
                           <em className="italic font-normal text-[#9A4329]">다정한 기록과 조언.</em>
                         </h1>
                         <p className="text-sm sm:text-base text-[#57524C] leading-relaxed max-w-md">
-                          올바른 사료 급여법부터 계절별 산책 케어까지, 보호자의 작은 관심이 아이의 평생 건강을 지킬 수 있도록 꼭 필요한 실전 가이드를 담았습니다.
+                          올바른 사료 급여법, 계절별 산책 케어까지, 보호자의 작은 관심이 아이의 평생 건강을 지킬 수 있도록 꼭 필요한 실전 가이드를 담았습니다.
                         </p>
                       </div>
 
