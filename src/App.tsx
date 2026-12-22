@@ -1273,7 +1273,10 @@ export default function App() {
                     </div>
                   </div>
                 </section>
-              <section className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 space-y-10">
+              <section
+                id="care-guide-section"
+                className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 space-y-10 scroll-mt-14"
+              >
                 <div className="border-b border-[#EAE4DB] pb-6">
                   <p className="text-xs tracking-[0.12em] uppercase text-[#756F67]">Care Journal</p>
                   <h1 className="text-3xl font-medium mt-1" style={{ fontFamily: 'var(--font-display)' }}>
@@ -1302,7 +1305,9 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           setSelectedGuideId(guide.id);
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                          document
+                            .getElementById('care-guide-section')
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                         }}
                         className="w-full h-full min-h-[96px] text-left bg-white border border-[#EAE4DB] p-2.5 flex gap-3.5 items-center hover:border-[#9A4329] transition-colors cursor-pointer group overflow-hidden"
                       >
