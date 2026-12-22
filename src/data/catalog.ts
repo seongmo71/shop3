@@ -1,6 +1,6 @@
 import { Category, MembershipTier, Product } from '../types';
 
-export const WON_PER_POINT = 10;
+export const WON_PER_POINT = 1;
 
 export const HERO_IMAGE = '/src/assets/images/hero_dogs_walk_1797577841342.webp';
 export const GUIDE_FEATURED_IMAGE = '/src/assets/images/guide_summer_dog_1797577843438.webp';

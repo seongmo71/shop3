@@ -60,7 +60,7 @@ export function BenefitModal({
             <div>
               <p className="text-[11px] tracking-[0.12em] uppercase text-[#9A4329]">New Member Welcome</p>
               <p className="text-base font-semibold mt-1">첫 결제 구매금액 5% 적립</p>
-              <p className="text-xs text-[#57524C] mt-0.5">주문 시 포인트 1P = 10원으로 즉시 사용</p>
+              <p className="text-xs text-[#57524C] mt-0.5">주문 시 포인트 1P = {WON_PER_POINT}원으로 즉시 사용</p>
               {couponNotice && <p className="text-xs text-[#9A4329] mt-2">{couponNotice}</p>}
             </div>
             <button

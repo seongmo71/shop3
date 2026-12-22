@@ -368,12 +368,12 @@ begin
     v_summary := v_summary || (v_item->>'name') || ' x' || greatest(1, least(99, (v_item->>'quantity')::integer));
   end loop;
 
-  v_used_points := least(v_profile.points, greatest(0, coalesce(p_points_to_use, 0)), floor(v_subtotal / 10)::integer);
-  v_discount_won := v_used_points * 10;
+  v_used_points := least(v_profile.points, greatest(0, coalesce(p_points_to_use, 0)), v_subtotal);
+  v_discount_won := v_used_points;
   v_total_amount := greatest(0, v_subtotal - v_discount_won);
 
   v_earn_rate := case when v_profile.total_spent = 0 then 0.05 else 0.01 end;
-  v_points_earned := case when v_total_amount > 0 then floor((v_total_amount * v_earn_rate) / 10)::integer else 0 end;
+  v_points_earned := case when v_total_amount > 0 then floor(v_total_amount * v_earn_rate)::integer else 0 end;
 
   v_next_points := greatest(0, v_profile.points - v_used_points + v_points_earned);
   v_next_total_spent := v_profile.total_spent + v_total_amount;
@@ -723,7 +723,7 @@ values
    '평일 오후 2시 이전 결제 완료된 주문은 당일 오후 택배사로 출고됩니다. 제주 및 도서·산간 지역은 평균 1~2일 정도 추가 소요될 수 있습니다.',
    328, '2026-11-18T00:00:00Z'),
   (3, '혜택', false, '신규 회원가입 웰컴 3,000P 지급 및 사용 기준 안내',
-   '신규 회원가입 시 3,000P가 즉시 지급되며, 결제 시 1P = 10원 기준으로 사용할 수 있습니다. 첫 주문 실결제 금액의 5%는 포인트로 자동 적립됩니다.',
+   '신규 회원가입 시 3,000P가 즉시 지급되며, 결제 시 1P = 1원 기준으로 사용할 수 있습니다. 첫 주문 실결제 금액의 5%는 포인트로 자동 적립됩니다.',
    589, '2026-10-25T00:00:00Z'),
   (2, '안내', false, '사료·간식 개봉 전 보관 및 유통기한 확인 안내',
    '모든 제품은 직사광선을 피한 서늘한 곳에 밀봉 보관해 주세요. 제품 뒷면 또는 하단에 표기된 제조일자 및 유통기한을 수령 직후 확인하실 수 있습니다.',
@@ -774,7 +774,7 @@ values
    '2026-12-14T00:00:00Z'),
   (5, '회원/포인트', '가입할 때 받은 3,000P는 어떻게 사용하나요?', '박*영', 'answered',
    '포인트가 3,000P 적립되어 있는데 주문할 때 바로 적용할 수 있나요?',
-   '네, 장바구니 또는 상품의 [주문] 버튼을 눌러 열리는 주문 창에서 사용하실 포인트를 입력하거나 [전액 사용] 버튼을 클릭하시면 1P = 10원 기준으로 즉시 할인됩니다.',
+   '네, 장바구니 또는 상품의 [주문] 버튼을 눌러 열리는 주문 창에서 사용하실 포인트를 입력하거나 [전액 사용] 버튼을 클릭하시면 1P = 1원 기준으로 즉시 할인됩니다.',
    '2026-12-10T00:00:00Z'),
   (4, '주문/결제', '주문 취소는 어디서 하나요?', '이*훈', 'answered',
    '주문을 잘못 넣어서 취소하고 싶은데 경로를 못 찾겠습니다.',
