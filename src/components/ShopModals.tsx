@@ -1257,7 +1257,7 @@ const POLICY_CONTENT: Record<
       },
       {
         heading: '5. 접수 및 반품 주소지',
-        body: '경기도 남양주시 다산순환로 20 다산현대프리미어캠퍼스몰 6층 AA-06-019 (고객센터: support@mung-deuktem.co.kr / 070-4833-6890)',
+        body: '경기도 남양주시 다산순환로 20 다산현대프리미어캠퍼스몰 6층 AA-06-019 (고객센터: support@mung-deuktem.co.kr / 070-4833-0000)',
       },
     ],
   },
@@ -1284,7 +1284,7 @@ const POLICY_CONTENT: Record<
       },
       {
         heading: '제5조 (분쟁 해결 및 고객센터)',
-        body: '서비스 이용 중 발생한 문의나 불편 사항은 고객센터(support@mung-deuktem.co.kr / 070-4833-6890)로 접수하실 수 있으며, 회사는 신속하고 성실하게 처리합니다.',
+        body: '서비스 이용 중 발생한 문의나 불편 사항은 고객센터(support@mung-deuktem.co.kr / 070-4833-0000)로 접수하실 수 있으며, 회사는 신속하고 성실하게 처리합니다.',
       },
     ],
   },
@@ -1311,7 +1311,7 @@ const POLICY_CONTENT: Record<
       },
       {
         heading: '5. 개인정보 보호 문의',
-        body: '개인정보 열람·정정·삭제 요청 및 관련 문의는 개인정보 보호 담당 고객센터(support@mung-deuktem.co.kr / 070-4833-6890)로 연락해 주세요.',
+        body: '개인정보 열람·정정·삭제 요청 및 관련 문의는 개인정보 보호 담당 고객센터(support@mung-deuktem.co.kr / 070-4833-0000)로 연락해 주세요.',
       },
     ],
   },

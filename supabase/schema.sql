@@ -717,7 +717,7 @@ create policy "support_notices_admin_write"
 insert into public.support_notices (id, category, pinned, title, content, views, created_at)
 values
   (5, '공지', true, '멍득템 고객센터 운영시간 및 상담 채널 안내',
-   '평일 오전 9시부터 오후 6시까지 전화(070-4833-6890) 및 이메일(support@mung-deuktem.co.kr) 상담을 운영하고 있습니다. 점심시간(12:00~13:00) 및 주말·공휴일에 접수된 Q&A 문의는 다음 영업일 오전 중 순차적으로 답변드립니다.',
+   '평일 오전 9시부터 오후 6시까지 전화(070-4833-0000) 및 이메일(support@mung-deuktem.co.kr) 상담을 운영하고 있습니다. 점심시간(12:00~13:00) 및 주말·공휴일에 접수된 Q&A 문의는 다음 영업일 오전 중 순차적으로 답변드립니다.',
    412, '2026-12-01T00:00:00Z'),
   (4, '배송', true, '평일 오후 2시 이전 주문 건 당일 출고 안내',
    '평일 오후 2시 이전 결제 완료된 주문은 당일 오후 택배사로 출고됩니다. 제주 및 도서·산간 지역은 평균 1~2일 정도 추가 소요될 수 있습니다.',

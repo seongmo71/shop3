@@ -1566,7 +1566,7 @@ export default function App() {
             <p>상호: 멍 득템 | 대표자명: 정동일</p>
             <p>사업자등록번호: 123-45-67890 | 통신판매업신고번호: 제 1234-경기-5678 호</p>
             <p>경기도 남양주시 다산순환로 20 다산현대프리미어캠퍼스몰 6층 AA-06-019</p>
-            <p>고객센터: support@mung-deuktem.co.kr | 070-4833-6890</p>
+            <p>고객센터: support@mung-deuktem.co.kr | 070-4833-0000</p>
           </div>
           <div className="min-w-0 md:pl-6 flex flex-col items-start md:items-end gap-1 text-[11px] text-[#57524C]">
             <button

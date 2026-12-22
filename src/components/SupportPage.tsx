@@ -32,7 +32,7 @@ const NOTICES: NoticeItem[] = [
     date: '2026. 12. 01',
     views: 412,
     content:
-      '평일 오전 9시부터 오후 6시까지 전화(070-4833-6890) 및 이메일(support@mung-deuktem.co.kr) 상담을 운영하고 있습니다. 점심시간(12:00~13:00) 및 주말·공휴일에 접수된 Q&A 문의는 다음 영업일 오전 중 순차적으로 답변드립니다.',
+      '평일 오전 9시부터 오후 6시까지 전화(070-4833-0000) 및 이메일(support@mung-deuktem.co.kr) 상담을 운영하고 있습니다. 점심시간(12:00~13:00) 및 주말·공휴일에 접수된 Q&A 문의는 다음 영업일 오전 중 순차적으로 답변드립니다.',
   },
   {
     id: 4,
@@ -703,7 +703,7 @@ export function SupportPage({ memberName }: { memberName?: string }) {
           <Phone className="w-4 h-4 text-[#9A4329] shrink-0 mt-0.5" />
           <div>
             <p className="text-[#756F67]">전화 상담</p>
-            <p className="font-semibold text-[#1C1B19] mt-0.5 tabular-nums">070-4833-6890</p>
+            <p className="font-semibold text-[#1C1B19] mt-0.5 tabular-nums">070-4833-0000</p>
           </div>
         </div>
         <div className="flex items-start gap-2.5">
