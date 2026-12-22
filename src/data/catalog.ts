@@ -2,34 +2,34 @@ import { Category, MembershipTier, Product } from '../types';
 
 export const WON_PER_POINT = 10;
 
-export const HERO_IMAGE = '/src/assets/images/hero_dogs_walk_1797577841342.jpg';
-export const GUIDE_FEATURED_IMAGE = '/src/assets/images/guide_summer_dog_1797577843438.jpg';
+export const HERO_IMAGE = '/src/assets/images/hero_dogs_walk_1797577841342.webp';
+export const GUIDE_FEATURED_IMAGE = '/src/assets/images/guide_summer_dog_1797577843438.webp';
 //메뉴추가
 export const categories: Category[] = [
   {
     name: '사료',
     sub: '건식·습식·자연식',
-    image: '/src/assets/images/product_salmon_kibble_1797577841653.jpg',
+    image: '/images/products/s_food.webp',
   },
   {
     name: '간식',
     sub: '트릿·덴탈·수제',
-    image: '/src/assets/images/product_dental_treats_1797577841339.jpg',
+    image: '/images/products/s_snack.webp',
   },
   {
     name: '위생',
     sub: '배변·목욕·케어',
-    image: '/src/assets/images/product_salmon_kibble_1797577841653.jpg',
+    image: '/images/products/s_food.webp',
   },
   {
     name: '놀이',
     sub: '노즈워크·인형·공',
-    image: '/src/assets/images/product_dental_treats_1797577841339.jpg',
+    image: '/images/products/s_snack.webp',
   },
   {
     name: '의류',
     sub: '올인원·하네스·산책룩',
-    image: '/src/assets/images/product_salmon_kibble_1797577841653.jpg',
+    image: '/images/products/s_food.webp',
   },
 ];
 
@@ -46,7 +46,7 @@ export const products: Product[] = [
     badge: 'BEST',
     description:
       '연어와 고구마를 균형 있게 배합해 피모와 소화 건강을 함께 돌보는 데일리 그레인 프리 식단입니다.',
-    image: '/src/assets/images/product_salmon_kibble_1797577841653.jpg',
+    image: '/images/products/s_food.webp',
   },
   {
     id: 2,
@@ -60,7 +60,7 @@ export const products: Product[] = [
     badge: '22% SALE',
     description:
       '순수 닭가슴살을 저온 건조해 소형견과 노령견도 부담 없이 즐길 수 있는 부드러운 덴탈 간식입니다.',
-    image: '/src/assets/images/product_dental_treats_1797577841339.jpg',
+    image: '/images/products/s_snack.webp',
   },
 ];
 
@@ -83,7 +83,7 @@ export const careGuides = [
       '놀이가 끝나면 도구 정리 후 물 한 모금 마시게 하기',
     ],
     tip: '식사 시간 사료의 일부를 노즈워크로 급여하면 급하게 먹는 습관(급체)을 완화하고 식사 만족도도 높일 수 있습니다.',
-    image: '/src/assets/images/category_dog_care_1797577842992.jpg',
+    image: '/src/assets/images/category_dog_care_1797577842992.webp',
     featured: true,
   },
   {
@@ -147,7 +147,7 @@ export const careGuides = [
       '첫 급여 시 소량만 주고 24시간 소화 상태 관찰하기',
     ],
     tip: '간식을 준 날에는 저녁 사료량을 그만큼 조금 줄이면 체중 관리와 입맛 편식 예방을 동시에 챙길 수 있습니다.',
-    image: '/src/assets/images/product_dental_treats_1797577841339.jpg',
+    image: '/images/products/s_snack.webp',
     featured: false,
   },
   {
@@ -168,7 +168,7 @@ export const careGuides = [
       '사료 교체 시 7일 혼합 급여로 소화 적응 기간 두기',
     ],
     tip: '교체 초기 1~2일차에는 새 사료 25%, 3~4일차 50%, 5~6일차 75%, 7일차 100% 순서로 천천히 전환해 보세요.',
-    image: '/src/assets/images/product_salmon_kibble_1797577841653.jpg',
+    image: '/images/products/s_food.webp',
     featured: false,
   },
 ];

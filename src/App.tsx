@@ -22,6 +22,7 @@ import {
 } from './data/catalog';
 import { fetchActiveProducts } from './lib/adminService';
 import { getBadgeStyleClass, hasRecommendedBadge, parseBadges } from './lib/badgeUtils';
+import { applyRouteSeo } from './lib/seo';
 import { supabase } from './lib/supabase';
 import {
   cancelMemberOrder,
@@ -70,7 +71,17 @@ function writeCartToStorage(storage: Storage, key: string, items: CartItem[]): v
   }
 }
 
-function ProductImage({ src, alt, className = '' }: { src: string; alt: string; className?: string }) {
+function ProductImage({
+  src,
+  alt,
+  className = '',
+  loading = 'lazy',
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  loading?: 'lazy' | 'eager';
+}) {
   const [failed, setFailed] = useState(false);
 
   if (failed) {
@@ -88,6 +99,8 @@ function ProductImage({ src, alt, className = '' }: { src: string; alt: string; 
     <img
       src={src}
       alt={alt}
+      loading={loading}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}
@@ -504,6 +517,18 @@ export default function App() {
     }
   }, [pathname, refreshCatalogProducts]);
 
+  useEffect(() => {
+    const match = pathname.match(/^\/product\/(\d+)$/);
+    const matchedProduct = match
+      ? products.find((item) => item.id === Number(match[1])) ?? null
+      : null;
+    applyRouteSeo({
+      pathname,
+      category: searchParams.get('category'),
+      product: matchedProduct,
+    });
+  }, [pathname, searchParams, products]);
+
   const isAuthenticatedMember = Boolean(authReady && authUser && schemaReady && profile);
   const likedIds = isAuthenticatedMember ? memberLikes : guestLikes;
 
@@ -731,8 +756,9 @@ export default function App() {
         className="fixed inset-0 -z-10 pointer-events-none select-none overflow-hidden bg-[#FAF9F6]"
       >
         <img
-          src="/images/site/mung.png"
+          src="/images/site/mung.webp"
           alt=""
+          decoding="async"
           referrerPolicy="no-referrer"
           style={{
             width: '100vw',
@@ -1561,7 +1587,13 @@ export default function App() {
             </button>
           </div>
         </div>
-        <div className="border-t border-[#F0ECE6] py-2.5 px-4 text-center text-[11px] text-[#756F67]">
+        <div
+          className={`border-t border-[#F0ECE6] pt-2.5 px-4 text-center text-[11px] text-[#756F67] ${
+            productMatch
+              ? 'pb-[calc(5.25rem+env(safe-area-inset-bottom))]'
+              : 'pb-[calc(0.625rem+env(safe-area-inset-bottom))]'
+          }`}
+        >
           Copyright © 2026 mung-deuktem.shop All rights reserved.
         </div>
       </footer>
@@ -1569,7 +1601,11 @@ export default function App() {
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-[#1C1B19] text-white text-xs px-4 py-2.5 shadow-md"
+          className={`fixed left-1/2 -translate-x-1/2 z-50 bg-[#1C1B19] text-white text-xs px-4 py-2.5 shadow-md max-w-[calc(100vw-2rem)] break-words text-center pointer-events-none ${
+            productMatch
+              ? 'bottom-[calc(5.25rem+env(safe-area-inset-bottom))]'
+              : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom))]'
+          }`}
         >
           {toastMessage}
         </div>

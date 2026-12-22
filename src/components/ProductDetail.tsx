@@ -38,6 +38,7 @@ function DetailHeroImage({ src, alt }: { src: string; alt: string }) {
     <img
       src={src}
       alt={alt}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className="w-full h-full object-cover"
@@ -160,7 +161,7 @@ export function ProductDetail({
 
   return (
     <>
-      <section className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-10 sm:pt-16 pb-28 sm:pb-32">
+      <section className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-10 sm:pt-16 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:pb-32">
         <h1 className="sr-only">{product.name}</h1>
 
         <button
@@ -508,7 +509,7 @@ export function ProductDetail({
       </section>
 
       {/* 하단 고정 버튼 */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-[#FAF9F6]/95 backdrop-blur-sm border-t border-[#EAE4DB]">
+      <div className="fixed bottom-0 left-0 right-0 z-30 bg-[#FAF9F6]/95 backdrop-blur-sm border-t border-[#EAE4DB] pb-[env(safe-area-inset-bottom)]">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 py-3 grid grid-cols-2 gap-3">
           <button
             type="button"

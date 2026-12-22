@@ -1274,7 +1274,7 @@ export function AdminPage({
                   </div>
                 </label>
                 <p className="text-[11px] text-[#756F67]">
-                  JPG/PNG/WEBP/GIF (최대 10MB) 파일을 Supabase Storage에 직접 업로드하거나 경로/URL을 입력할 수 있습니다.
+                  JPG/PNG/WEBP/GIF (최대 10MB) 파일은 업로드 시 자동으로 WebP 경량화되어 저장되며, 경로/URL을 직접 입력할 수도 있습니다.
                 </p>
               </div>
               <label className="block space-y-1">

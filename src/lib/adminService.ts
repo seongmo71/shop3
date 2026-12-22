@@ -14,6 +14,7 @@ import {
   QnaRecord,
 } from '../types';
 import { formatBadges, parseBadges } from './badgeUtils';
+import { compressImageForUpload } from './imageUtils';
 import { supabase } from './supabase';
 
 export interface AdminSnapshot {
@@ -208,14 +209,17 @@ export async function uploadProductImage(
   file: File,
   folder: 'main' | 'detail' = 'detail',
 ): Promise<string> {
-  const mimeType = file.type.toLowerCase();
-  const ext = ALLOWED_IMAGE_MIME_TYPES[mimeType];
-  if (!ext) {
+  const inputMimeType = file.type.toLowerCase();
+  if (!ALLOWED_IMAGE_MIME_TYPES[inputMimeType]) {
     throw new Error('JPG, PNG, WEBP, GIF 이미지 파일만 업로드할 수 있습니다.');
   }
   if (file.size <= 0 || file.size > MAX_PRODUCT_IMAGE_BYTES) {
     throw new Error('이미지 파일 크기는 10MB 이하만 업로드할 수 있습니다.');
   }
+
+  const optimizedFile = await compressImageForUpload(file, folder);
+  const uploadMimeType = optimizedFile.type.toLowerCase();
+  const ext = ALLOWED_IMAGE_MIME_TYPES[uploadMimeType] ?? ALLOWED_IMAGE_MIME_TYPES[inputMimeType];
 
   const randomId =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -225,9 +229,9 @@ export async function uploadProductImage(
 
   const { error: uploadError } = await supabase.storage
     .from(PRODUCT_IMAGE_BUCKET)
-    .upload(storagePath, file, {
+    .upload(storagePath, optimizedFile, {
       cacheControl: '31536000',
-      contentType: mimeType,
+      contentType: uploadMimeType,
       upsert: false,
     });
 
