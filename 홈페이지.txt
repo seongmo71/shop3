@@ -31,7 +31,12 @@ git reset --hard origin/main
 
 
 1. 홈페이지 만들기
-   Vite 기반의 React 단일 페이지 애플리케이션(SPA) 구조이며, Tailwind CSS와 Firebase SDK(Authentication·Firestore)를 연동해 구축
+   Vite 기반의 React 단일 페이지 애플리케이션(SPA) 구조이며, Tailwind CSS와 SupabaseDB  SDK(Authentication·Firestore)를 연동해 구축
+   이미지 경량화  jpg-->webp  |메인페이지 이미지는 코드에 넣음| 상품 이미지는 슈버 베이스 스토리지에 넣음
+  
+
+
+
 
 2. Supabase DB
 
@@ -40,6 +45,12 @@ git reset --hard origin/main
    Supabase SQL Editor-->drders--->status 더블클릭 수정
 
    status를  'confirmed'확정됨 | 'shipped'배송중 | 'delivered'배송 완료 | 'cancelled'주문취소    입력 
+
+   .github/workflows/keep-alive.yml  GitHub 저장소에 올라가 있고, Secrets 2개가 등록  =  Supabase 자동 조회 방법( 7일 미접속시 정지 방지)
+
+
+
+
 
    상품관리
 

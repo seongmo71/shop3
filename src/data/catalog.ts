@@ -193,6 +193,6 @@ export const tierMetadata: Record<
     label: 'VIP 멤버',
     badge: '누적 50만원 이상',
     thresholdWon: 500000,
-    perk: '상시 우선 배송 · 매월 무료배송 쿠폰 2매',
+    perk: '상시 우선 배송 · 매월 무료배송 쿠폰 1매',
   },
 };
