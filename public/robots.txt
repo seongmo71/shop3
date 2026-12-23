@@ -4,5 +4,6 @@ Disallow: /admin
 Disallow: /login
 Disallow: /signup
 Disallow: /auth/callback
+Disallow: /payment/
 
 Sitemap: https://mung-deuktem.shop/sitemap.xml

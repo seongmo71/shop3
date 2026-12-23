@@ -304,7 +304,24 @@ function mapQnaRow(row: Record<string, unknown>): QnaRecord {
   };
 }
 
+const BASE_ORDER_COLUMNS =
+  'id, user_id, order_number, items_summary, item_count, subtotal, points_used, points_earned, discount_won, total_amount, status, tracking_number, recipient_name, phone, postcode, address, address_detail, delivery_request, created_at, updated_at';
+const FULL_ORDER_COLUMNS = `${BASE_ORDER_COLUMNS}, payment_provider, payment_key, payment_method, paid_at`;
+
+function isMissingPaymentColumnError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const msg = (error.message || '').toLowerCase();
+  return (
+    error.code === '42703' ||
+    msg.includes('payment_provider') ||
+    msg.includes('payment_key') ||
+    msg.includes('payment_method') ||
+    msg.includes('paid_at')
+  );
+}
+
 function mapOrderRow(row: Record<string, unknown>): OrderRecord {
+  const paidAtRaw = row.paid_at as string | null | undefined;
   return {
     id: String(row.id),
     uid: String(row.user_id),
@@ -317,6 +334,11 @@ function mapOrderRow(row: Record<string, unknown>): OrderRecord {
     discountWon: Number(row.discount_won),
     totalAmount: Number(row.total_amount),
     status: row.status as OrderStatus,
+    paymentProvider: (row.payment_provider as OrderRecord['paymentProvider']) || undefined,
+    paymentKey: typeof row.payment_key === 'string' && row.payment_key ? row.payment_key : undefined,
+    paymentMethod:
+      typeof row.payment_method === 'string' && row.payment_method ? row.payment_method : undefined,
+    paidAtMs: paidAtRaw ? toMs(paidAtRaw) : undefined,
     trackingNumber: String(row.tracking_number ?? ''),
     recipientName: String(row.recipient_name),
     phone: String(row.phone),
@@ -431,11 +453,19 @@ export async function loadAdminDashboardData(): Promise<AdminSnapshot> {
     await Promise.all([
       supabase
         .from('orders')
-        .select(
-          'id, user_id, order_number, items_summary, item_count, subtotal, points_used, points_earned, discount_won, total_amount, status, tracking_number, recipient_name, phone, postcode, address, address_detail, delivery_request, created_at, updated_at',
-        )
+        .select(FULL_ORDER_COLUMNS)
         .order('created_at', { ascending: false })
-        .limit(200),
+        .limit(200)
+        .then(async (res) => {
+          if (res.error && isMissingPaymentColumnError(res.error)) {
+            return supabase
+              .from('orders')
+              .select(BASE_ORDER_COLUMNS)
+              .order('created_at', { ascending: false })
+              .limit(200);
+          }
+          return res;
+        }),
       supabase
         .from('member_profiles')
         .select('id, display_name, username, tier, points, total_spent, role, created_at, updated_at')

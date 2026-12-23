@@ -37,6 +37,7 @@ import {
   updateAdminOrderStatus,
   uploadProductImage,
 } from '../lib/adminService';
+import { cancelOrderWithPayment } from '../lib/paymentService';
 import {
   AdminMemberRecord,
   ManagedProduct,
@@ -57,6 +58,8 @@ import { startNaverOAuth } from './AuthView';
 type AdminTab = 'dashboard' | 'orders' | 'products' | 'members' | 'support';
 
 const ORDER_STATUS_META: Record<OrderStatus, { label: string; className: string }> = {
+  pending_payment: { label: '결제 대기', className: 'bg-[#FAF9F6] text-[#756F67] border-[#D9D2C7]' },
+  payment_failed: { label: '결제 실패', className: 'bg-[#FDF4F2] text-[#7D2E18] border-[#E7C2B8]' },
   confirmed: { label: '주문 확정', className: 'bg-[#FDF4F2] text-[#9A4329] border-[#E7C2B8]' },
   shipped: { label: '배송중', className: 'bg-[#F0F4F8] text-[#28517A] border-[#C6D6E6]' },
   delivered: { label: '배송 완료', className: 'bg-[#EEF5F0] text-[#245C3E] border-[#C3DEC9]' },
@@ -197,14 +200,19 @@ export function AdminPage({
   }, [isAdmin, fetchDashboard]);
 
   const stats = useMemo(() => {
-    const validOrders = orders.filter((order) => order.status !== 'cancelled');
+    const validOrders = orders.filter(
+      (order) =>
+        order.status !== 'cancelled' &&
+        order.status !== 'pending_payment' &&
+        order.status !== 'payment_failed',
+    );
     const totalSales = validOrders.reduce((sum, order) => sum + order.totalAmount, 0);
     const pendingShipCount = orders.filter((order) => order.status === 'confirmed').length;
     const shippedCount = orders.filter((order) => order.status === 'shipped').length;
     const pendingQnaCount = qnaItems.filter((item) => item.status === 'pending').length;
     return {
       totalSales,
-      orderCount: orders.length,
+      orderCount: validOrders.length + orders.filter((order) => order.status === 'cancelled').length,
       pendingShipCount,
       shippedCount,
       memberCount: members.length,
@@ -293,7 +301,16 @@ export function AdminPage({
     };
     setSavingOrderId(order.id);
     try {
-      await updateAdminOrderStatus(order.id, draft.status, draft.trackingNumber);
+      if (
+        draft.status === 'cancelled' &&
+        order.status !== 'cancelled' &&
+        order.paymentProvider === 'toss' &&
+        order.paymentKey
+      ) {
+        await cancelOrderWithPayment(order.id, '관리자 주문 취소');
+      } else {
+        await updateAdminOrderStatus(order.id, draft.status, draft.trackingNumber);
+      }
       setOrders((prev) =>
         prev.map((row) =>
           row.id === order.id
@@ -306,7 +323,11 @@ export function AdminPage({
             : row,
         ),
       );
-      showToast(`주문 ${order.orderNumber} 상태를 저장했습니다.`);
+      showToast(
+        draft.status === 'cancelled' && order.paymentProvider === 'toss' && order.paymentKey
+          ? `주문 ${order.orderNumber} 결제 취소 및 환불 처리를 완료했습니다.`
+          : `주문 ${order.orderNumber} 상태를 저장했습니다.`,
+      );
     } catch (error) {
       showToast(error instanceof Error ? error.message : '주문 상태 저장 실패');
     } finally {
@@ -1026,6 +1047,17 @@ export function AdminPage({
                           <p className="text-[#57524C]">
                             [{order.postcode || '-'}] {order.address} {order.addressDetail}
                           </p>
+                          {(order.paymentMethod || order.paidAtMs) && (
+                            <p className="text-[#57524C]">
+                              결제: {order.paymentMethod || '-'}
+                              {order.paidAtMs ? ` · ${formatDateTime(order.paidAtMs)}` : ''}
+                            </p>
+                          )}
+                          {order.paymentKey && (
+                            <p className="text-[11px] text-[#756F67] break-all">
+                              결제키: {order.paymentKey}
+                            </p>
+                          )}
                           {order.deliveryRequest && (
                             <p className="text-[#756F67]">요청사항: {order.deliveryRequest}</p>
                           )}

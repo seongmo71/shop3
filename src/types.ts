@@ -36,9 +36,15 @@ export interface PointsHistoryEntry {
 }
 
 
-// 기존: export type OrderStatus = 'confirmed' | 'cancelled';
-export type OrderStatus = 'confirmed' | 'shipped' | 'delivered' | 'cancelled';
+export type OrderStatus =
+  | 'pending_payment'
+  | 'payment_failed'
+  | 'confirmed'
+  | 'shipped'
+  | 'delivered'
+  | 'cancelled';
 
+export type PaymentProvider = 'legacy' | 'toss' | 'points_only';
 
 export interface OrderRecord {
   id: string;
@@ -52,6 +58,10 @@ export interface OrderRecord {
   discountWon: number;
   totalAmount: number;
   status: OrderStatus;
+  paymentProvider?: PaymentProvider;
+  paymentKey?: string;
+  paymentMethod?: string;
+  paidAtMs?: number;
   recipientName: string;
   phone: string;
   postcode: string;
@@ -61,6 +71,25 @@ export interface OrderRecord {
   trackingNumber?: string;
   createdAtMs: number;
   updatedAtMs: number;
+}
+
+export interface OrderReceipt {
+  orderNumber: string;
+  pointsEarned: number;
+  totalAmount: number;
+  paymentMethod?: string;
+  alreadyConfirmed?: boolean;
+}
+
+export interface PendingOrderResult {
+  requiresPayment: boolean;
+  orderId: string;
+  orderNumber: string;
+  orderName: string;
+  amount: number;
+  totalAmount: number;
+  pointsUsed: number;
+  pointsEarned: number;
 }
 
 export interface OrderItemRecord {

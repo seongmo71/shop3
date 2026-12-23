@@ -42,10 +42,25 @@ function toMs(isoString: string | null | undefined): number {
   return Number.isNaN(parsed) ? Date.now() : parsed;
 }
 
-const ORDER_SELECT_COLUMNS =
+const BASE_ORDER_SELECT_COLUMNS =
   'id, user_id, order_number, items_summary, item_count, subtotal, points_used, points_earned, discount_won, total_amount, status, tracking_number, recipient_name, phone, postcode, address, address_detail, delivery_request, created_at, updated_at';
 
+const FULL_ORDER_SELECT_COLUMNS = `${BASE_ORDER_SELECT_COLUMNS}, payment_provider, payment_key, payment_method, paid_at`;
+
+function isMissingPaymentColumnError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const msg = (error.message || '').toLowerCase();
+  return (
+    error.code === '42703' ||
+    msg.includes('payment_provider') ||
+    msg.includes('payment_key') ||
+    msg.includes('payment_method') ||
+    msg.includes('paid_at')
+  );
+}
+
 function mapOrderRow(row: Record<string, unknown>): OrderRecord {
+  const paidAtRaw = row.paid_at as string | null | undefined;
   return {
     id: String(row.id),
     uid: String(row.user_id),
@@ -58,6 +73,11 @@ function mapOrderRow(row: Record<string, unknown>): OrderRecord {
     discountWon: Number(row.discount_won),
     totalAmount: Number(row.total_amount),
     status: row.status as OrderRecord['status'],
+    paymentProvider: (row.payment_provider as OrderRecord['paymentProvider']) || undefined,
+    paymentKey: typeof row.payment_key === 'string' && row.payment_key ? row.payment_key : undefined,
+    paymentMethod:
+      typeof row.payment_method === 'string' && row.payment_method ? row.payment_method : undefined,
+    paidAtMs: paidAtRaw ? toMs(paidAtRaw) : undefined,
     trackingNumber: String(row.tracking_number ?? ''),
     recipientName: String(row.recipient_name),
     phone: String(row.phone),
@@ -153,10 +173,22 @@ export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
       .limit(50),
     supabase
       .from('orders')
-      .select(ORDER_SELECT_COLUMNS, { count: 'exact' })
+      .select(FULL_ORDER_SELECT_COLUMNS, { count: 'exact' })
       .eq('user_id', userId)
+      .not('status', 'in', '(pending_payment,payment_failed)')
       .order('created_at', { ascending: false })
-      .limit(30),
+      .limit(30)
+      .then(async (res) => {
+        if (res.error && isMissingPaymentColumnError(res.error)) {
+          return supabase
+            .from('orders')
+            .select(BASE_ORDER_SELECT_COLUMNS, { count: 'exact' })
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false })
+            .limit(30);
+        }
+        return res;
+      }),
     supabase
       .from('wishlist_items')
       .select('product_id')
@@ -247,12 +279,24 @@ export async function fetchOrdersPage(
 ): Promise<OrderRecord[]> {
   const safeOffset = Math.max(0, Math.floor(offset));
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('orders')
-    .select(ORDER_SELECT_COLUMNS)
+    .select(FULL_ORDER_SELECT_COLUMNS)
     .eq('user_id', userId)
+    .not('status', 'in', '(pending_payment,payment_failed)')
     .order('created_at', { ascending: false })
     .range(safeOffset, safeOffset + safeLimit - 1);
+
+  if (error && isMissingPaymentColumnError(error)) {
+    const fallback = await supabase
+      .from('orders')
+      .select(BASE_ORDER_SELECT_COLUMNS)
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .range(safeOffset, safeOffset + safeLimit - 1);
+    data = fallback.data as typeof data;
+    error = fallback.error;
+  }
 
   if (error) {
     throw new Error(error.message || '추가 주문 내역을 불러오지 못했습니다.');

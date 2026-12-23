@@ -4,15 +4,18 @@ import { ChevronDown, ChevronUp, Minus, Plus, Search, X } from 'lucide-react';
 import { tierMetadata, WON_PER_POINT } from '../data/catalog';
 import { formatAuthAccountLabel, isInternalAuthEmail } from '../lib/authUtils';
 import { fetchOrderItems } from '../lib/memberService';
+import { isTossPaymentsConfigured } from '../lib/paymentService';
 import {
   CartItem,
   OrderItemRecord,
+  OrderReceipt,
   OrderRecord,
   PointsHistoryEntry,
   ShippingForm,
   UserPrivateContact,
   UserProfile,
 } from '../types';
+import { TossPaymentWidget, type TossWidgetController } from './TossPaymentWidget';
 
 function formatDate(ms: number): string {
   return new Date(ms).toLocaleDateString('ko-KR', {
@@ -465,6 +468,7 @@ export function MemberModal({
                             <div className="mt-3 text-xs text-[#57524C]">
                               <p>{order.itemsSummary}</p>
                               <p>{order.recipientName} · {order.address} {order.addressDetail}</p>
+                              {order.paymentMethod && <p>결제 수단: {order.paymentMethod}</p>}
                               {order.trackingNumber && <p>운송장 번호: {order.trackingNumber}</p>}
                             </div>
 
@@ -874,7 +878,7 @@ export function ShippingModal({
 }: {
   open: boolean;
   submitting: boolean;
-  orderReceipt: { orderNumber: string; pointsEarned: number; totalAmount: number } | null;
+  orderReceipt: OrderReceipt | null;
   orderError: string;
   orderItems: CartItem[];
   profile: UserProfile | null;
@@ -884,10 +888,12 @@ export function ShippingModal({
   onChangeOrderItemQuantity: (id: number, delta: number) => void;
   shippingForm: ShippingForm;
   setShippingForm: (next: ShippingForm) => void;
-  onSubmitOrder: () => Promise<void>;
+  onSubmitOrder: (tossController: TossWidgetController | null) => Promise<void>;
   onClose: () => void;
 }) {
   const [addressGuide, setAddressGuide] = useState('');
+  const [tossController, setTossController] = useState<TossWidgetController | null>(null);
+  const [widgetError, setWidgetError] = useState('');
   if (!open) return null;
 
   const orderSubtotal = orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -895,11 +901,15 @@ export function ShippingModal({
   const maxUsablePoints = Math.min(availablePoints, Math.floor(orderSubtotal / WON_PER_POINT));
   const usedPoints = Math.min(Math.max(0, Number(pointsToUse) || 0), maxUsablePoints);
   const discountedTotal = Math.max(0, orderSubtotal - usedPoints * WON_PER_POINT);
+  const tossConfigured = isTossPaymentsConfigured();
+  const needsTossWidget = discountedTotal > 0;
+  const submitDisabled =
+    submitting || (needsTossWidget && (!tossConfigured || !tossController?.isReady));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="shipping-modal-title">
       <button type="button" onClick={onClose} aria-label="주문 창 닫기" className="fixed inset-0 bg-black/45 cursor-pointer" />
-      <div className="relative z-10 w-full max-w-md bg-white border border-[#E5DFD5] p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
+      <div className="relative z-10 w-full max-w-lg bg-white border border-[#E5DFD5] p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
           <h2 id="shipping-modal-title" className="text-lg font-semibold text-[#1C1B19]">
             {orderReceipt ? '주문 완료' : '주문 및 배송 정보'}
@@ -943,12 +953,12 @@ export function ShippingModal({
             className="space-y-4"
             onSubmit={async (e) => {
               e.preventDefault();
-              await onSubmitOrder();
+              await onSubmitOrder(tossController);
             }}
           >
-            {orderError && (
+            {(orderError || (needsTossWidget && widgetError)) && (
               <p className="text-xs text-[#9A4329] bg-[#FDF4F2] border border-[#E7C2B8] p-2.5">
-                {orderError}
+                {orderError || widgetError}
               </p>
             )}
 
@@ -1144,6 +1154,15 @@ export function ShippingModal({
               />
             </div>
 
+            {needsTossWidget && (
+              <TossPaymentWidget
+                amount={discountedTotal}
+                customerKey={profile?.uid}
+                onControllerChange={setTossController}
+                onError={(msg) => setWidgetError(msg)}
+              />
+            )}
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -1154,10 +1173,14 @@ export function ShippingModal({
               </button>
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitDisabled}
                 className="px-4 py-2 bg-[#1C1B19] text-xs font-medium text-white hover:bg-[#33312E] disabled:opacity-50 cursor-pointer"
               >
-                {submitting ? '주문 처리 중...' : '주문확인'}
+                {submitting
+                  ? '결제 요청 중...'
+                  : discountedTotal === 0
+                  ? '전액 포인트 결제 (0원)'
+                  : `${discountedTotal.toLocaleString()}원 결제하기`}
               </button>
             </div>
           </form>

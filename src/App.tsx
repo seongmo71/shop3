@@ -13,7 +13,9 @@ import {
   ShippingModal,
 } from './components/ShopModals';
 import { AdminPage } from './components/AdminPage';
+import { PaymentResultPage } from './components/PaymentResultPage';
 import { ProductDetail } from './components/ProductDetail';
+import { type TossWidgetController } from './components/TossPaymentWidget';
 import { SupportPage } from './components/SupportPage';
 import {
   careGuides,
@@ -21,7 +23,13 @@ import {
   tierMetadata,
 } from './data/catalog';
 import { fetchActiveProducts } from './lib/adminService';
+import { isInternalAuthEmail } from './lib/authUtils';
 import { getBadgeStyleClass, hasRecommendedBadge, parseBadges } from './lib/badgeUtils';
+import {
+  cancelOrderWithPayment,
+  createPendingOrder,
+  savePendingOrderSource,
+} from './lib/paymentService';
 import { applyRouteSeo } from './lib/seo';
 import { supabase } from './lib/supabase';
 import {
@@ -29,7 +37,6 @@ import {
   ensureMemberAccount,
   fetchOrdersPage,
   loadMemberState,
-  placeOrderAtomic,
   syncOAuthContactPhone,
   toggleMemberWishlist,
   updateMemberDisplayName,
@@ -37,6 +44,7 @@ import {
 } from './lib/memberService';
 import {
   CartItem,
+  OrderReceipt,
   OrderRecord,
   PointsHistoryEntry,
   Product,
@@ -247,11 +255,7 @@ export default function App() {
   const [directOrderItem, setDirectOrderItem] = useState<CartItem | null>(null);
   const [selectedGuideId, setSelectedGuideId] = useState<string>(careGuides[0].id);
   const [orderSubmitting, setOrderSubmitting] = useState(false);
-  const [orderReceipt, setOrderReceipt] = useState<{
-    orderNumber: string;
-    pointsEarned: number;
-    totalAmount: number;
-  } | null>(null);
+  const [orderReceipt, setOrderReceipt] = useState<OrderReceipt | null>(null);
   const [orderError, setOrderError] = useState('');
   const [pointsToUse, setPointsToUse] = useState(0);
   const [promoVisible, setPromoVisible] = useState(true);
@@ -642,7 +646,7 @@ export default function App() {
 
   const activeOrderItems = directOrderItem ? [directOrderItem] : cartItems;
 
-  const handleSubmitOrder = async () => {
+  const handleSubmitOrder = async (tossController: TossWidgetController | null) => {
     if (!authUser || !profile) {
       setOrderError('로그인 후 주문을 진행해 주세요.');
       return;
@@ -655,25 +659,71 @@ export default function App() {
     setOrderSubmitting(true);
     setOrderError('');
     try {
-      const receipt = await placeOrderAtomic({
+      const pending = await createPendingOrder({
         cartItems: activeOrderItems,
         shippingForm,
         pointsToUse,
       });
-      setOrderReceipt(receipt);
-      setPointsToUse(0);
-      if (isDirectOrder) {
-        setDirectOrderItem(null);
-      } else {
-        persistCart([]);
+
+      if (!pending.requiresPayment) {
+        setOrderReceipt({
+          orderNumber: pending.orderNumber,
+          pointsEarned: pending.pointsEarned,
+          totalAmount: pending.totalAmount,
+          paymentMethod: '포인트 전액 결제',
+        });
+        setPointsToUse(0);
+        if (isDirectOrder) {
+          setDirectOrderItem(null);
+        } else {
+          persistCart([]);
+        }
+        await refreshMemberData(authUser);
+        return;
       }
-      await refreshMemberData(authUser);
+
+      if (!tossController?.isReady) {
+        throw new Error('결제위젯이 아직 준비되지 않았습니다. 잠시 후 다시 시도해 주세요.');
+      }
+
+      savePendingOrderSource(pending.orderNumber, isDirectOrder);
+
+      const rawEmail = contact?.email || authUser.email || '';
+      const safeEmail = rawEmail && !isInternalAuthEmail(rawEmail) ? rawEmail : undefined;
+
+      await tossController.requestPayment({
+        orderId: pending.orderNumber,
+        orderName: pending.orderName,
+        customerName: shippingForm.recipientName.trim() || profile.displayName,
+        customerEmail: safeEmail,
+        customerMobilePhone: shippingForm.phone,
+      });
     } catch (error) {
-      setOrderError(error instanceof Error ? error.message : '주문 처리 중 오류가 발생했습니다.');
+      const code =
+        error && typeof error === 'object' && 'code' in error
+          ? String((error as { code?: unknown }).code ?? '')
+          : '';
+      if (code === 'USER_CANCEL') {
+        setOrderError('결제가 취소되었습니다. 포인트는 차감되지 않았습니다.');
+      } else {
+        setOrderError(error instanceof Error ? error.message : '결제 요청 중 오류가 발생했습니다.');
+      }
     } finally {
       setOrderSubmitting(false);
     }
   };
+
+  const handlePaymentConfirmed = useCallback(
+    async (_receipt: OrderReceipt, isDirectOrder: boolean | null) => {
+      setPointsToUse(0);
+      setDirectOrderItem(null);
+      if (isDirectOrder === false) {
+        persistCart([]);
+      }
+      await refreshMemberData();
+    },
+    [persistCart, refreshMemberData],
+  );
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -1406,6 +1456,32 @@ export default function App() {
           <PolicyPage policy="privacy" onNavigate={navigate} />
         ) : pathname === '/terms' ? (
           <PolicyPage policy="terms" onNavigate={navigate} />
+        ) : pathname === '/payment/success' ? (
+          <PaymentResultPage
+            mode="success"
+            authReady={authReady}
+            hasAuthUser={Boolean(authUser)}
+            onPaymentConfirmed={handlePaymentConfirmed}
+            onNavigate={navigate}
+            onOpenOrders={() => {
+              navigate('/');
+              setMemberModalInitialTab('orders');
+              setMemberModalOpen(true);
+            }}
+          />
+        ) : pathname === '/payment/fail' ? (
+          <PaymentResultPage
+            mode="fail"
+            authReady={authReady}
+            hasAuthUser={Boolean(authUser)}
+            onPaymentConfirmed={handlePaymentConfirmed}
+            onNavigate={navigate}
+            onOpenOrders={() => {
+              navigate('/');
+              setMemberModalInitialTab('orders');
+              setMemberModalOpen(true);
+            }}
+          />
         ) : pathname === '/refund' ? (
           <PolicyPage policy="refund" onNavigate={navigate} />
         ) : (
@@ -1678,7 +1754,12 @@ export default function App() {
           await refreshMemberData(authUser);
         }}
         onCancelOrder={async (orderId) => {
-          await cancelMemberOrder(orderId);
+          const target = orders.find((row) => row.id === orderId);
+          if (target?.paymentProvider === 'toss' && target.paymentKey) {
+            await cancelOrderWithPayment(orderId, '고객 요청 취소');
+          } else {
+            await cancelMemberOrder(orderId);
+          }
           await refreshMemberData(authUser);
         }}
         onLogout={handleLogout}
