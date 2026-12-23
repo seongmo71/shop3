@@ -911,10 +911,12 @@ export function ShippingModal({
       <button type="button" onClick={onClose} aria-label="주문 창 닫기" className="fixed inset-0 bg-black/45 cursor-pointer" />
       <div
         className={`relative z-10 w-full ${
-          orderReceipt ? 'max-w-md' : 'max-w-5xl'
-        } bg-white border border-[#E5DFD5] p-6 sm:p-8 max-h-[90vh] overflow-y-auto`}
+          orderReceipt
+            ? 'max-w-md max-h-[90vh] overflow-y-auto'
+            : 'max-w-5xl max-h-[90vh] overflow-y-auto lg:h-[85vh] lg:overflow-hidden flex flex-col'
+        } bg-white border border-[#E5DFD5] p-6 sm:p-8`}
       >
-        <div className="flex items-center justify-between gap-3 mb-5 pb-3 border-b border-[#EAE4DB]">
+        <div className="flex items-center justify-between gap-3 mb-5 pb-3 border-b border-[#EAE4DB] shrink-0">
           <h2 id="shipping-modal-title" className="text-lg font-semibold text-[#1C1B19]">
             {orderReceipt ? '주문 완료' : '주문 및 결제'}
           </h2>
@@ -960,21 +962,21 @@ export function ShippingModal({
           </div>
         ) : (
           <form
-            className="space-y-4"
+            className="flex flex-col flex-1 min-h-0 space-y-4"
             onSubmit={async (e) => {
               e.preventDefault();
               await onSubmitOrder(tossController);
             }}
           >
             {(orderError || (needsTossWidget && widgetError)) && (
-              <p className="text-xs text-[#9A4329] bg-[#FDF4F2] border border-[#E7C2B8] p-2.5">
+              <p className="text-xs text-[#9A4329] bg-[#FDF4F2] border border-[#E7C2B8] p-2.5 shrink-0">
                 {orderError || widgetError}
               </p>
             )}
 
-            <div className="grid lg:grid-cols-12 gap-6 items-start">
-              {/* 왼쪽: 주문 상품 / 포인트 / 배송 정보 */}
-              <div className="lg:col-span-6 space-y-4">
+            <div className="grid lg:grid-cols-12 gap-6 flex-1 min-h-0 items-stretch">
+              {/* 왼쪽: 주문 상품 / 포인트 / 배송 정보 (독립 스크롤) */}
+              <div className="lg:col-span-6 lg:h-full lg:overflow-y-auto lg:pr-2 space-y-4">
                 <p className="text-sm font-semibold text-[#1C1B19]">주문 및 배송 정보</p>
 
                 {orderItems.length > 0 && (
@@ -1157,42 +1159,46 @@ export function ShippingModal({
                 </div>
               </div>
 
-              {/* 오른쪽: 결제 수단 정보 및 최종 결제 버튼 */}
-              <div className="lg:col-span-6 lg:sticky lg:top-0 bg-[#FAF9F6] border border-[#EAE4DB] p-4 sm:p-5 space-y-4">
-                <p className="text-sm font-semibold text-[#1C1B19]">결제 수단 정보</p>
+              {/* 오른쪽: 결제 수단 정보 및 최종 결제 버튼 (독립 스크롤) */}
+              <div className="lg:col-span-6 lg:h-full flex flex-col min-h-0 bg-[#FAF9F6] border border-[#EAE4DB] p-4 sm:p-5 gap-4">
+                <div className="space-y-3 shrink-0">
+                  <p className="text-sm font-semibold text-[#1C1B19]">결제 수단 정보</p>
 
-                <div className="bg-white border border-[#EAE4DB] p-3.5 space-y-1.5 text-xs tabular-nums">
-                  <div className="flex justify-between text-[#57524C]">
-                    <span>상품 합계</span>
-                    <span>{orderSubtotal.toLocaleString()}원</span>
-                  </div>
-                  {usedPoints > 0 && (
-                    <div className="flex justify-between text-[#9A4329]">
-                      <span>포인트 할인 ({usedPoints.toLocaleString()}P)</span>
-                      <span>-{(usedPoints * WON_PER_POINT).toLocaleString()}원</span>
+                  <div className="bg-white border border-[#EAE4DB] p-3.5 space-y-1.5 text-xs tabular-nums">
+                    <div className="flex justify-between text-[#57524C]">
+                      <span>상품 합계</span>
+                      <span>{orderSubtotal.toLocaleString()}원</span>
                     </div>
-                  )}
-                  <div className="flex justify-between text-sm font-semibold text-[#1C1B19] pt-2 border-t border-[#EAE4DB]">
-                    <span>결제 예정 금액</span>
-                    <span>{discountedTotal.toLocaleString()}원</span>
+                    {usedPoints > 0 && (
+                      <div className="flex justify-between text-[#9A4329]">
+                        <span>포인트 할인 ({usedPoints.toLocaleString()}P)</span>
+                        <span>-{(usedPoints * WON_PER_POINT).toLocaleString()}원</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-sm font-semibold text-[#1C1B19] pt-2 border-t border-[#EAE4DB]">
+                      <span>결제 예정 금액</span>
+                      <span>{discountedTotal.toLocaleString()}원</span>
+                    </div>
                   </div>
                 </div>
 
-                {needsTossWidget ? (
-                  <TossPaymentWidget
-                    amount={discountedTotal}
-                    customerKey={profile?.uid}
-                    onControllerChange={setTossController}
-                    onError={(msg) => setWidgetError(msg)}
-                  />
-                ) : (
-                  <div className="bg-white border border-[#C3DEC9] p-4 text-xs text-[#245C3E] space-y-1">
-                    <p className="font-semibold">포인트 전액 결제</p>
-                    <p>결제할 추가 금액이 없어 별도 결제 수단 선택 없이 바로 주문이 확정됩니다.</p>
-                  </div>
-                )}
+                <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+                  {needsTossWidget ? (
+                    <TossPaymentWidget
+                      amount={discountedTotal}
+                      customerKey={profile?.uid}
+                      onControllerChange={setTossController}
+                      onError={(msg) => setWidgetError(msg)}
+                    />
+                  ) : (
+                    <div className="bg-white border border-[#C3DEC9] p-4 text-xs text-[#245C3E] space-y-1">
+                      <p className="font-semibold">포인트 전액 결제</p>
+                      <p>결제할 추가 금액이 없어 별도 결제 수단 선택 없이 바로 주문이 확정됩니다.</p>
+                    </div>
+                  )}
+                </div>
 
-                <div className="flex gap-2 pt-1">
+                <div className="flex gap-2 pt-3 border-t border-[#E5DFD5] shrink-0">
                   <button
                     type="button"
                     onClick={() => {
