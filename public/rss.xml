@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>멍득템</title>
+    <link>https://mung-deuktem.shop/</link>
+    <atom:link href="https://mung-deuktem.shop/rss.xml" rel="self" type="application/rss+xml" />
+    <description>연어·고구마 그레인 프리 사료부터 부드러운 덴탈 트릿, 산책·위생 용품까지 엄선한 반려견 전문 스토어 멍득템.</description>
+    <language>ko</language>
+    <lastBuildDate>Wed, 23 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>멍득템 전체 상품 스토어</title>
+      <link>https://mung-deuktem.shop/shop</link>
+      <guid isPermaLink="true">https://mung-deuktem.shop/shop</guid>
+      <category>스토어</category>
+      <description>사료, 간식, 위생, 놀이, 의류까지 반려견을 위한 멍득템 전체 상품을 카테고리별로 살펴보세요.</description>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>멍득템 멤버십 혜택 및 적립금</title>
+      <link>https://mung-deuktem.shop/benefit</link>
+      <guid isPermaLink="true">https://mung-deuktem.shop/benefit</guid>
+      <category>혜택</category>
+      <description>신규 가입 3,000P 즉시 적립과 등급별 무료배송·추가 적립 혜택을 멍득템 멤버십에서 확인하세요.</description>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>반려견 케어 가이드</title>
+      <link>https://mung-deuktem.shop/guide</link>
+      <guid isPermaLink="true">https://mung-deuktem.shop/guide</guid>
+      <category>케어 가이드</category>
+      <description>영양 급여 기준, 실내 노즈워크, 계절별 산책 팁 등 반려견과 건강하게 생활하는 케어 가이드를 확인하세요.</description>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>멍득템 고객센터 · 공지 · Q&amp;A</title>
+      <link>https://mung-deuktem.shop/support</link>
+      <guid isPermaLink="true">https://mung-deuktem.shop/support</guid>
+      <category>고객센터</category>
+      <description>멍득템 공지사항, 자주 묻는 질문(FAQ), 배송·상품 1:1 문의를 빠르고 편리하게 확인하세요.</description>
+      <pubDate>Wed, 23 Dec 2026 00:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
