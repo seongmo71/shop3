@@ -1,5 +1,26 @@
 {
   "version": 1,
-  "include": ["/api/*", "/auth/callback", "/auth/callback/"],
+  "include": [
+    "/api/*",
+    "/auth/callback",
+    "/auth/callback/",
+    "/sitemap.xml",
+    "/rss.xml",
+    "/product/*",
+    "/shop",
+    "/shop/",
+    "/benefit",
+    "/benefit/",
+    "/guide",
+    "/guide/",
+    "/support",
+    "/support/",
+    "/terms",
+    "/terms/",
+    "/privacy",
+    "/privacy/",
+    "/refund",
+    "/refund/"
+  ],
   "exclude": []
 }
