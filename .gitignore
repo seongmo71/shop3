@@ -7,4 +7,6 @@ coverage/
 .env*
 !.env.example
 
-�۾���.txt
+회원db.txt
+홈페이지.txt
+쇼핑몰_가격책정_월간손익_시뮬레이터.xlsx
