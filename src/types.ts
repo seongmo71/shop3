@@ -149,6 +149,7 @@ export interface ManagedProduct extends Product {
 export interface AdminMemberRecord {
   uid: string;
   displayName: string;
+  username?: string;
   email: string;
   phone: string;
   tier: MembershipTier;

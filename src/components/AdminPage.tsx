@@ -21,7 +21,7 @@ import {
   parseBadges,
   toggleBadgeValue,
 } from '../lib/badgeUtils';
-import { formatAuthAccountLabel } from '../lib/authUtils';
+import { formatAuthAccountLabel, isInternalAuthEmail } from '../lib/authUtils';
 import {
   adjustAdminMemberPoints,
   answerAdminQna,
@@ -213,17 +213,42 @@ export function AdminPage({
     };
   }, [orders, members, products, qnaItems]);
 
+  const memberMap = useMemo(() => {
+    const map = new Map<string, AdminMemberRecord>();
+    for (const member of members) {
+      map.set(member.uid, member);
+    }
+    return map;
+  }, [members]);
+
+  const getOrderBuyerInfo = useCallback(
+    (order: OrderRecord) => {
+      const member = memberMap.get(order.uid);
+      const name = member?.displayName.trim() || order.recipientName;
+      const username =
+        member?.username?.trim() ||
+        (member?.email && isInternalAuthEmail(member.email) ? member.email.split('@')[0] : '');
+      return {
+        name,
+        username,
+        label: username ? `${name} (${username})` : name,
+      };
+    },
+    [memberMap],
+  );
+
   const filteredOrders = useMemo(() => {
     const keyword = orderSearch.trim().toLowerCase();
     return orders.filter((order) => {
       const statusMatch = orderStatusFilter === 'all' || order.status === orderStatusFilter;
       if (!statusMatch) return false;
       if (!keyword) return true;
-      return `${order.orderNumber} ${order.recipientName} ${order.phone} ${order.itemsSummary}`
+      const buyer = getOrderBuyerInfo(order);
+      return `${buyer.name} ${buyer.username} ${order.orderNumber} ${order.recipientName} ${order.phone} ${order.itemsSummary}`
         .toLowerCase()
         .includes(keyword);
     });
-  }, [orders, orderSearch, orderStatusFilter]);
+  }, [orders, orderSearch, orderStatusFilter, getOrderBuyerInfo]);
 
   const filteredMembers = useMemo(() => {
     const keyword = memberSearch.trim().toLowerCase();
@@ -857,22 +882,27 @@ export function AdminPage({
               <div className="divide-y divide-[#F0ECE6]">
                 {orders.slice(0, 6).map((order) => {
                   const meta = ORDER_STATUS_META[order.status] ?? ORDER_STATUS_META.confirmed;
+                  const buyer = getOrderBuyerInfo(order);
                   return (
                     <div
                       key={order.id}
                       className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
                     >
                       <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-[#1C1B19] tabular-nums">
-                            {order.orderNumber}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-[#1C1B19]">
+                            {buyer.label}
                           </span>
                           <span className={`px-2 py-0.5 border text-[11px] ${meta.className}`}>
                             {meta.label}
                           </span>
+                          <span className="text-[11px] text-[#756F67] tabular-nums">
+                            {order.orderNumber}
+                          </span>
                         </div>
                         <p className="text-[#57524C] truncate">
-                          {order.recipientName} · {order.itemsSummary}
+                          {order.recipientName !== buyer.name ? `수령인 ${order.recipientName} · ` : ''}
+                          {order.itemsSummary}
                         </p>
                       </div>
                       <div className="text-right shrink-0 tabular-nums">
@@ -923,7 +953,7 @@ export function AdminPage({
             <input
               value={orderSearch}
               onChange={(e) => setOrderSearch(e.target.value)}
-              placeholder="주문번호, 수령인, 연락처 검색"
+              placeholder="주문자, 아이디, 주문번호, 연락처 검색"
               className="w-full sm:w-64 h-9 px-3 bg-white border border-[#D4CCC0] text-xs outline-none focus:border-[#1C1B19]"
             />
           </div>
@@ -937,6 +967,7 @@ export function AdminPage({
               filteredOrders.map((order) => {
                 const expanded = expandedOrderId === order.id;
                 const meta = ORDER_STATUS_META[order.status] ?? ORDER_STATUS_META.confirmed;
+                const buyer = getOrderBuyerInfo(order);
                 const draft = orderDrafts[order.id] ?? {
                   status: order.status,
                   trackingNumber: order.trackingNumber ?? '',
@@ -948,11 +979,14 @@ export function AdminPage({
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold text-[#1C1B19] tabular-nums">
-                            {order.orderNumber}
+                          <span className="text-sm font-semibold text-[#1C1B19]">
+                            {buyer.label}
                           </span>
                           <span className={`px-2 py-0.5 border text-[11px] ${meta.className}`}>
                             {meta.label}
+                          </span>
+                          <span className="text-[11px] text-[#756F67] tabular-nums">
+                            {order.orderNumber}
                           </span>
                           {order.trackingNumber && (
                             <span className="text-[11px] text-[#57524C] tabular-nums">

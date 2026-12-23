@@ -438,9 +438,23 @@ export async function loadAdminDashboardData(): Promise<AdminSnapshot> {
         .limit(200),
       supabase
         .from('member_profiles')
-        .select('id, display_name, tier, points, total_spent, role, created_at, updated_at')
+        .select('id, display_name, username, tier, points, total_spent, role, created_at, updated_at')
         .order('created_at', { ascending: false })
-        .limit(200),
+        .limit(200)
+        .then(async (res) => {
+          if (
+            res.error &&
+            (res.error.code === '42703' ||
+              (res.error.message || '').toLowerCase().includes('username'))
+          ) {
+            return supabase
+              .from('member_profiles')
+              .select('id, display_name, tier, points, total_spent, role, created_at, updated_at')
+              .order('created_at', { ascending: false })
+              .limit(200);
+          }
+          return res;
+        }),
       supabase
         .from('member_contacts')
         .select('user_id, email, phone')
@@ -502,22 +516,26 @@ export async function loadAdminDashboardData(): Promise<AdminSnapshot> {
     });
   }
 
-  const members: AdminMemberRecord[] = (profilesRes.data || []).map((row) => {
-    const uid = String(row.id);
-    const contact = contactMap.get(uid);
-    return {
-      uid,
-      displayName: String(row.display_name ?? ''),
-      email: contact?.email ?? '',
-      phone: contact?.phone ?? '',
-      tier: row.tier as MembershipTier,
-      points: Number(row.points ?? 0),
-      totalSpent: Number(row.total_spent ?? 0),
-      role: row.role === 'admin' ? 'admin' : 'member',
-      createdAtMs: toMs(row.created_at),
-      updatedAtMs: toMs(row.updated_at),
-    };
-  });
+  const members: AdminMemberRecord[] = ((profilesRes.data || []) as Record<string, unknown>[]).map(
+    (row) => {
+      const uid = String(row.id);
+      const contact = contactMap.get(uid);
+      const rawUsername = typeof row.username === 'string' ? row.username.trim() : '';
+      return {
+        uid,
+        displayName: String(row.display_name ?? ''),
+        username: rawUsername || undefined,
+        email: contact?.email ?? '',
+        phone: contact?.phone ?? '',
+        tier: row.tier as MembershipTier,
+        points: Number(row.points ?? 0),
+        totalSpent: Number(row.total_spent ?? 0),
+        role: row.role === 'admin' ? 'admin' : 'member',
+        createdAtMs: toMs(row.created_at as string | null | undefined),
+        updatedAtMs: toMs(row.updated_at as string | null | undefined),
+      };
+    },
+  );
 
   return {
     schemaReady: true,
