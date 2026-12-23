@@ -909,14 +909,21 @@ export function ShippingModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="shipping-modal-title">
       <button type="button" onClick={onClose} aria-label="주문 창 닫기" className="fixed inset-0 bg-black/45 cursor-pointer" />
-      <div className="relative z-10 w-full max-w-lg bg-white border border-[#E5DFD5] p-6 sm:p-8 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between gap-3 mb-4">
+      <div
+        className={`relative z-10 w-full ${
+          orderReceipt ? 'max-w-md' : 'max-w-5xl'
+        } bg-white border border-[#E5DFD5] p-6 sm:p-8 max-h-[90vh] overflow-y-auto`}
+      >
+        <div className="flex items-center justify-between gap-3 mb-5 pb-3 border-b border-[#EAE4DB]">
           <h2 id="shipping-modal-title" className="text-lg font-semibold text-[#1C1B19]">
-            {orderReceipt ? '주문 완료' : '주문 및 배송 정보'}
+            {orderReceipt ? '주문 완료' : '주문 및 결제'}
           </h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              setWidgetError('');
+              onClose();
+            }}
             aria-label="닫기"
             className="p-1.5 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
           >
@@ -934,6 +941,9 @@ export function ShippingModal({
               <p className="text-sm tabular-nums">
                 결제 금액 <span className="font-medium">{orderReceipt.totalAmount.toLocaleString()}원</span> - 주문이 정상 접수되었습니다.
               </p>
+              {orderReceipt.paymentMethod && (
+                <p className="text-xs text-[#57524C]">결제 수단: {orderReceipt.paymentMethod}</p>
+              )}
               {orderReceipt.pointsEarned > 0 && (
                 <p className="text-xs text-[#2F4B26] tabular-nums">
                   +{orderReceipt.pointsEarned.toLocaleString()}P 적립 완료
@@ -962,226 +972,250 @@ export function ShippingModal({
               </p>
             )}
 
-            {orderItems.length > 0 && (
-              <div className="border border-[#EAE4DB] bg-[#FAF9F6] p-3.5 space-y-3">
-                <p className="text-xs font-medium text-[#756F67]">주문 상품 및 수량 선택</p>
-                <div className="space-y-2.5">
-                  {orderItems.map((item) => (
-                    <div key={item.id} className="flex items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-[#1C1B19] truncate">{item.name}</p>
-                        <p className="text-xs text-[#57524C] tabular-nums">
-                          {item.option} · {item.price.toLocaleString()}원
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1 border border-[#D9D2C7] bg-white shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onChangeOrderItemQuantity(item.id, -1)}
-                          aria-label={`${item.name} 수량 감소`}
-                          className="p-1.5 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <span className="w-6 text-center text-xs font-medium tabular-nums">
-                          {item.quantity}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onChangeOrderItemQuantity(item.id, 1)}
-                          aria-label={`${item.name} 수량 증가`}
-                          className="p-1.5 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+            <div className="grid lg:grid-cols-12 gap-6 items-start">
+              {/* 왼쪽: 주문 상품 / 포인트 / 배송 정보 */}
+              <div className="lg:col-span-6 space-y-4">
+                <p className="text-sm font-semibold text-[#1C1B19]">주문 및 배송 정보</p>
 
-                {profile && (
-                  <div className="border-t border-[#E5DFD5] pt-2.5 space-y-1.5">
-                    <p className="text-[11px] text-[#756F67]">
-                      포인트 사용 (보유 {availablePoints.toLocaleString()}P · 1P = {WON_PER_POINT}원)
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        min={0}
-                        max={maxUsablePoints}
-                        value={usedPoints}
-                        disabled={maxUsablePoints === 0}
-                        onChange={(e) =>
-                          setPointsToUse(
-                            Math.min(Math.max(0, Number(e.target.value) || 0), maxUsablePoints),
-                          )
-                        }
-                        aria-label="주문 창 사용 포인트"
-                        className="w-20 px-2 py-1 border border-[#D9D2C7] bg-white text-xs tabular-nums disabled:bg-[#F5F3EE]"
-                      />
-                      <button
-                        type="button"
-                        disabled={maxUsablePoints === 0}
-                        onClick={() => setPointsToUse(maxUsablePoints)}
-                        className="px-2 py-1 text-[11px] border border-[#D9D2C7] bg-white hover:bg-[#FAF9F6] disabled:opacity-45 cursor-pointer"
-                      >
-                        전액 사용
-                      </button>
+                {orderItems.length > 0 && (
+                  <div className="border border-[#EAE4DB] bg-[#FAF9F6] p-3.5 space-y-3">
+                    <p className="text-xs font-medium text-[#756F67]">주문 상품 및 수량 선택</p>
+                    <div className="space-y-2.5">
+                      {orderItems.map((item) => (
+                        <div key={item.id} className="flex items-center justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-medium text-[#1C1B19] truncate">{item.name}</p>
+                            <p className="text-xs text-[#57524C] tabular-nums">
+                              {item.option} · {item.price.toLocaleString()}원
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1 border border-[#D9D2C7] bg-white shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => onChangeOrderItemQuantity(item.id, -1)}
+                              aria-label={`${item.name} 수량 감소`}
+                              className="p-1.5 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="w-6 text-center text-xs font-medium tabular-nums">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onChangeOrderItemQuantity(item.id, 1)}
+                              aria-label={`${item.name} 수량 증가`}
+                              className="p-1.5 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                     </div>
+
+                    {profile && (
+                      <div className="border-t border-[#E5DFD5] pt-2.5 space-y-1.5">
+                        <p className="text-[11px] text-[#756F67]">
+                          포인트 사용 (보유 {availablePoints.toLocaleString()}P · 1P = {WON_PER_POINT}원)
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min={0}
+                            max={maxUsablePoints}
+                            value={usedPoints}
+                            disabled={maxUsablePoints === 0}
+                            onChange={(e) =>
+                              setPointsToUse(
+                                Math.min(Math.max(0, Number(e.target.value) || 0), maxUsablePoints),
+                              )
+                            }
+                            aria-label="주문 창 사용 포인트"
+                            className="w-20 px-2 py-1 border border-[#D9D2C7] bg-white text-xs tabular-nums disabled:bg-[#F5F3EE]"
+                          />
+                          <button
+                            type="button"
+                            disabled={maxUsablePoints === 0}
+                            onClick={() => setPointsToUse(maxUsablePoints)}
+                            className="px-2 py-1 text-[11px] border border-[#D9D2C7] bg-white hover:bg-[#FAF9F6] disabled:opacity-45 cursor-pointer"
+                          >
+                            전액 사용
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
-                <div className="border-t border-[#E5DFD5] pt-2.5 space-y-1 text-xs tabular-nums">
+                <div>
+                  <p className="text-xs uppercase text-[#756F67] mb-1.5">주문자 이름 *</p>
+                  <input
+                    id="ship-name"
+                    name="recipientName"
+                    type="text"
+                    required
+                    value={shippingForm.recipientName}
+                    onChange={(e) => setShippingForm({ ...shippingForm, recipientName: e.target.value })}
+                    placeholder="받는 분 성함"
+                    className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
+                  />
+                </div>
+
+                {memberEmail && (
+                  <div>
+                    <p className="text-xs uppercase text-[#756F67] mb-1.5">주문자 이메일</p>
+                    <input
+                      id="ship-email"
+                      type="email"
+                      readOnly
+                      value={memberEmail}
+                      className="w-full px-3 py-2.5 border border-[#E5DFD5] text-sm bg-[#F4F1EA] text-[#57524C] outline-none"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <p className="text-xs uppercase text-[#756F67] mb-1.5">연락처 *</p>
+                  <input
+                    id="ship-phone"
+                    name="phone"
+                    type="tel"
+                    required
+                    value={shippingForm.phone}
+                    onChange={(e) => setShippingForm({ ...shippingForm, phone: e.target.value })}
+                    placeholder="010-1234-5678"
+                    className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
+                  />
+                </div>
+
+                <div className="flex gap-2 items-start">
+                  <div className="flex-1">
+                    <p className="text-xs uppercase text-[#756F67] mb-1.5">우편번호</p>
+                    <input
+                      id="ship-postcode"
+                      name="postcode"
+                      type="text"
+                      value={shippingForm.postcode}
+                      onChange={(e) => setShippingForm({ ...shippingForm, postcode: e.target.value })}
+                      placeholder="예: 12345"
+                      className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
+                    />
+                  </div>
+                  <div className="pt-6">
+                    <button
+                      type="button"
+                      onClick={() => setAddressGuide('도로명 주소와 우편번호를 직접 입력해 주세요.')}
+                      className="px-3.5 py-2 border border-[#D9D2C7] text-xs font-medium hover:bg-[#FAF9F6] cursor-pointer"
+                    >
+                      주소찾기
+                    </button>
+                  </div>
+                </div>
+
+                {addressGuide && (
+                  <p className="text-xs text-[#9A4329]">{addressGuide}</p>
+                )}
+
+                <div>
+                  <p className="text-xs uppercase text-[#756F67] mb-1.5">주소 *</p>
+                  <input
+                    id="ship-address"
+                    name="address"
+                    type="text"
+                    required
+                    value={shippingForm.address}
+                    onChange={(e) => setShippingForm({ ...shippingForm, address: e.target.value })}
+                    placeholder="도로명 주소"
+                    className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
+                  />
+                </div>
+
+                <div>
+                  <p className="text-xs uppercase text-[#756F67] mb-1.5">상세 주소</p>
+                  <input
+                    name="addressDetail"
+                    type="text"
+                    value={shippingForm.addressDetail}
+                    onChange={(e) => setShippingForm({ ...shippingForm, addressDetail: e.target.value })}
+                    placeholder="동·호수 등"
+                    className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
+                  />
+                </div>
+
+                <div>
+                  <p className="text-xs uppercase text-[#756F67] mb-1.5">배송 요청사항</p>
+                  <input
+                    id="ship-request"
+                    name="request"
+                    type="text"
+                    value={shippingForm.request}
+                    onChange={(e) => setShippingForm({ ...shippingForm, request: e.target.value })}
+                    placeholder="예: 문 앞에 놓아주세요"
+                    className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* 오른쪽: 결제 수단 정보 및 최종 결제 버튼 */}
+              <div className="lg:col-span-6 lg:sticky lg:top-0 bg-[#FAF9F6] border border-[#EAE4DB] p-4 sm:p-5 space-y-4">
+                <p className="text-sm font-semibold text-[#1C1B19]">결제 수단 정보</p>
+
+                <div className="bg-white border border-[#EAE4DB] p-3.5 space-y-1.5 text-xs tabular-nums">
+                  <div className="flex justify-between text-[#57524C]">
+                    <span>상품 합계</span>
+                    <span>{orderSubtotal.toLocaleString()}원</span>
+                  </div>
                   {usedPoints > 0 && (
                     <div className="flex justify-between text-[#9A4329]">
-                      <span>포인트 할인</span>
+                      <span>포인트 할인 ({usedPoints.toLocaleString()}P)</span>
                       <span>-{(usedPoints * WON_PER_POINT).toLocaleString()}원</span>
                     </div>
                   )}
-                  <div className="flex justify-between text-sm font-semibold text-[#1C1B19]">
+                  <div className="flex justify-between text-sm font-semibold text-[#1C1B19] pt-2 border-t border-[#EAE4DB]">
                     <span>결제 예정 금액</span>
                     <span>{discountedTotal.toLocaleString()}원</span>
                   </div>
                 </div>
+
+                {needsTossWidget ? (
+                  <TossPaymentWidget
+                    amount={discountedTotal}
+                    customerKey={profile?.uid}
+                    onControllerChange={setTossController}
+                    onError={(msg) => setWidgetError(msg)}
+                  />
+                ) : (
+                  <div className="bg-white border border-[#C3DEC9] p-4 text-xs text-[#245C3E] space-y-1">
+                    <p className="font-semibold">포인트 전액 결제</p>
+                    <p>결제할 추가 금액이 없어 별도 결제 수단 선택 없이 바로 주문이 확정됩니다.</p>
+                  </div>
+                )}
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWidgetError('');
+                      onClose();
+                    }}
+                    className="px-4 py-2.5 bg-white border border-[#D4CCC0] text-xs font-medium text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitDisabled}
+                    className="flex-1 py-2.5 bg-[#1C1B19] text-xs font-medium text-white hover:bg-[#33312E] disabled:opacity-50 cursor-pointer"
+                  >
+                    {submitting
+                      ? '결제 요청 중...'
+                      : discountedTotal === 0
+                      ? '전액 포인트 결제 (0원)'
+                      : `${discountedTotal.toLocaleString()}원 결제하기`}
+                  </button>
+                </div>
               </div>
-            )}
-
-            <div>
-              <p className="text-xs uppercase text-[#756F67] mb-1.5">주문자 이름 *</p>
-              <input
-                id="ship-name"
-                name="recipientName"
-                type="text"
-                required
-                value={shippingForm.recipientName}
-                onChange={(e) => setShippingForm({ ...shippingForm, recipientName: e.target.value })}
-                placeholder="받는 분 성함"
-                className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
-              />
-            </div>
-
-            {memberEmail && (
-              <div>
-                <p className="text-xs uppercase text-[#756F67] mb-1.5">주문자 이메일</p>
-                <input
-                  id="ship-email"
-                  type="email"
-                  readOnly
-                  value={memberEmail}
-                  className="w-full px-3 py-2.5 border border-[#E5DFD5] text-sm bg-[#F4F1EA] text-[#57524C] outline-none"
-                />
-              </div>
-            )}
-
-            <div>
-              <p className="text-xs uppercase text-[#756F67] mb-1.5">연락처 *</p>
-              <input
-                id="ship-phone"
-                name="phone"
-                type="tel"
-                required
-                value={shippingForm.phone}
-                onChange={(e) => setShippingForm({ ...shippingForm, phone: e.target.value })}
-                placeholder="010-1234-5678"
-                className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
-              />
-            </div>
-
-            <div className="flex gap-2 items-start">
-              <div className="flex-1">
-                <p className="text-xs uppercase text-[#756F67] mb-1.5">우편번호</p>
-                <input
-                  id="ship-postcode"
-                  name="postcode"
-                  type="text"
-                  value={shippingForm.postcode}
-                  onChange={(e) => setShippingForm({ ...shippingForm, postcode: e.target.value })}
-                  placeholder="예: 12345"
-                  className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
-                />
-              </div>
-              <div className="pt-6">
-                <button
-                  type="button"
-                  onClick={() => setAddressGuide('도로명 주소와 우편번호를 직접 입력해 주세요.')}
-                  className="px-3.5 py-2 border border-[#D9D2C7] text-xs font-medium hover:bg-[#FAF9F6] cursor-pointer"
-                >
-                  주소찾기
-                </button>
-              </div>
-            </div>
-
-            {addressGuide && (
-              <p className="text-xs text-[#9A4329]">{addressGuide}</p>
-            )}
-
-            <div>
-              <p className="text-xs uppercase text-[#756F67] mb-1.5">주소 *</p>
-              <input
-                id="ship-address"
-                name="address"
-                type="text"
-                required
-                value={shippingForm.address}
-                onChange={(e) => setShippingForm({ ...shippingForm, address: e.target.value })}
-                placeholder="도로명 주소"
-                className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
-              />
-            </div>
-
-            <div>
-              <p className="text-xs uppercase text-[#756F67] mb-1.5">상세 주소</p>
-              <input
-                name="addressDetail"
-                type="text"
-                value={shippingForm.addressDetail}
-                onChange={(e) => setShippingForm({ ...shippingForm, addressDetail: e.target.value })}
-                placeholder="동·호수 등"
-                className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
-              />
-            </div>
-
-            <div>
-              <p className="text-xs uppercase text-[#756F67] mb-1.5">배송 요청사항</p>
-              <input
-                id="ship-request"
-                name="request"
-                type="text"
-                value={shippingForm.request}
-                onChange={(e) => setShippingForm({ ...shippingForm, request: e.target.value })}
-                placeholder="예: 문 앞에 놓아주세요"
-                className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
-              />
-            </div>
-
-            {needsTossWidget && (
-              <TossPaymentWidget
-                amount={discountedTotal}
-                customerKey={profile?.uid}
-                onControllerChange={setTossController}
-                onError={(msg) => setWidgetError(msg)}
-              />
-            )}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 border border-[#D4CCC0] text-xs font-medium text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
-              >
-                취소
-              </button>
-              <button
-                type="submit"
-                disabled={submitDisabled}
-                className="px-4 py-2 bg-[#1C1B19] text-xs font-medium text-white hover:bg-[#33312E] disabled:opacity-50 cursor-pointer"
-              >
-                {submitting
-                  ? '결제 요청 중...'
-                  : discountedTotal === 0
-                  ? '전액 포인트 결제 (0원)'
-                  : `${discountedTotal.toLocaleString()}원 결제하기`}
-              </button>
             </div>
           </form>
         )}
