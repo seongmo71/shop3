@@ -55,7 +55,48 @@ import {
 } from '../types';
 import { startNaverOAuth } from './AuthView';
 
-type AdminTab = 'dashboard' | 'orders' | 'products' | 'members' | 'support';
+type AdminTab = 'dashboard' | 'orders' | 'payments' | 'products' | 'members' | 'support';
+
+type PaymentFilter = 'all' | 'paid' | 'pending' | 'failed' | 'cancelled';
+
+const PAYMENT_PROVIDER_LABEL: Record<string, string> = {
+  toss: '토스',
+  points_only: '포인트',
+  legacy: '기존',
+};
+
+function getPaymentStatusMeta(status: OrderStatus): {
+  filterKey: Exclude<PaymentFilter, 'all'>;
+  label: string;
+  className: string;
+} {
+  if (status === 'pending_payment') {
+    return {
+      filterKey: 'pending',
+      label: '결제 대기',
+      className: 'bg-[#FAF9F6] text-[#756F67] border-[#D9D2C7]',
+    };
+  }
+  if (status === 'payment_failed') {
+    return {
+      filterKey: 'failed',
+      label: '결제 실패',
+      className: 'bg-[#FDF4F2] text-[#7D2E18] border-[#E7C2B8]',
+    };
+  }
+  if (status === 'cancelled') {
+    return {
+      filterKey: 'cancelled',
+      label: '취소/환불',
+      className: 'bg-[#F4F1EA] text-[#756F67] border-[#D9D2C7]',
+    };
+  }
+  return {
+    filterKey: 'paid',
+    label: '결제 완료',
+    className: 'bg-[#EEF5F0] text-[#245C3E] border-[#C3DEC9]',
+  };
+}
 
 const ORDER_STATUS_META: Record<OrderStatus, { label: string; className: string }> = {
   pending_payment: { label: '결제 대기', className: 'bg-[#FAF9F6] text-[#756F67] border-[#D9D2C7]' },
@@ -124,6 +165,12 @@ export function AdminPage({
     Record<string, { status: OrderStatus; trackingNumber: string }>
   >({});
   const [savingOrderId, setSavingOrderId] = useState<string | null>(null);
+
+  // Payments filters & cancellation state
+  const [paymentSearch, setPaymentSearch] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>('all');
+  const [confirmCancelPaymentId, setConfirmCancelPaymentId] = useState<string | null>(null);
+  const [cancellingPaymentId, setCancellingPaymentId] = useState<string | null>(null);
 
   // Members filters & adjustment state
   const [memberSearch, setMemberSearch] = useState('');
@@ -258,6 +305,53 @@ export function AdminPage({
     });
   }, [orders, orderSearch, orderStatusFilter, getOrderBuyerInfo]);
 
+  const paymentStats = useMemo(() => {
+    let paidAmount = 0;
+    let paidCount = 0;
+    let cancelledAmount = 0;
+    let cancelledCount = 0;
+    let pendingCount = 0;
+    let failedCount = 0;
+
+    for (const order of orders) {
+      const key = getPaymentStatusMeta(order.status).filterKey;
+      if (key === 'paid') {
+        paidAmount += order.totalAmount;
+        paidCount += 1;
+      } else if (key === 'cancelled') {
+        cancelledAmount += order.totalAmount;
+        cancelledCount += 1;
+      } else if (key === 'pending') {
+        pendingCount += 1;
+      } else if (key === 'failed') {
+        failedCount += 1;
+      }
+    }
+
+    return {
+      totalCount: orders.length,
+      paidAmount,
+      paidCount,
+      cancelledAmount,
+      cancelledCount,
+      pendingCount,
+      failedCount,
+    };
+  }, [orders]);
+
+  const filteredPayments = useMemo(() => {
+    const keyword = paymentSearch.trim().toLowerCase();
+    return orders.filter((order) => {
+      const pMeta = getPaymentStatusMeta(order.status);
+      if (paymentFilter !== 'all' && pMeta.filterKey !== paymentFilter) return false;
+      if (!keyword) return true;
+      const buyer = getOrderBuyerInfo(order);
+      return `${buyer.name} ${buyer.username} ${order.orderNumber} ${order.paymentMethod ?? ''} ${order.paymentKey ?? ''} ${order.itemsSummary}`
+        .toLowerCase()
+        .includes(keyword);
+    });
+  }, [orders, paymentSearch, paymentFilter, getOrderBuyerInfo]);
+
   const filteredMembers = useMemo(() => {
     const keyword = memberSearch.trim().toLowerCase();
     if (!keyword) return members;
@@ -332,6 +426,43 @@ export function AdminPage({
       showToast(error instanceof Error ? error.message : '주문 상태 저장 실패');
     } finally {
       setSavingOrderId(null);
+    }
+  };
+
+  const handleCancelPayment = async (order: OrderRecord) => {
+    setCancellingPaymentId(order.id);
+    try {
+      if (order.paymentProvider === 'toss' && order.paymentKey) {
+        await cancelOrderWithPayment(order.id, '관리자 결제 취소');
+      } else {
+        await updateAdminOrderStatus(order.id, 'cancelled', order.trackingNumber ?? '');
+      }
+      setOrders((prev) =>
+        prev.map((row) =>
+          row.id === order.id
+            ? { ...row, status: 'cancelled', updatedAtMs: Date.now() }
+            : row,
+        ),
+      );
+      setConfirmCancelPaymentId(null);
+      showToast(
+        order.paymentProvider === 'toss' && order.paymentKey
+          ? `주문 ${order.orderNumber} 결제 취소 및 환불 처리를 완료했습니다.`
+          : `주문 ${order.orderNumber} 주문을 취소했습니다.`,
+      );
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '결제 취소 처리 실패');
+    } finally {
+      setCancellingPaymentId(null);
+    }
+  };
+
+  const handleCopyText = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(`${label}를 복사했습니다.`);
+    } catch {
+      showToast(`${label} 복사에 실패했습니다.`);
     }
   };
 
@@ -780,7 +911,7 @@ export function AdminPage({
             관리자 페이지
           </h1>
           <p className="text-xs text-[#57524C] mt-1.5">
-            주문·배송, 상품, 회원 적립금 및 고객센터 게시글을 한곳에서 관리합니다.
+            주문·배송, 결제, 상품, 회원 적립금 및 고객센터 게시글을 한곳에서 관리합니다.
           </p>
         </div>
 
@@ -825,6 +956,7 @@ export function AdminPage({
           [
             { id: 'dashboard', label: '대시보드' },
             { id: 'orders', label: `주문/배송 (${stats.orderCount})` },
+            { id: 'payments', label: `결제 (${paymentStats.totalCount})` },
             { id: 'products', label: `상품 (${stats.productCount})` },
             { id: 'members', label: `회원/적립금 (${stats.memberCount})` },
             {
@@ -1134,6 +1266,180 @@ export function AdminPage({
                         </div>
                       </div>
                     )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 2.5 Payments */}
+      {tab === 'payments' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white border border-[#EAE4DB] p-5">
+              <p className="text-[11px] text-[#756F67]">결제 완료 합계</p>
+              <p className="text-2xl font-semibold text-[#1C1B19] mt-2 tabular-nums">
+                {paymentStats.paidAmount.toLocaleString()}원
+              </p>
+            </div>
+            <div className="bg-white border border-[#EAE4DB] p-5">
+              <p className="text-[11px] text-[#756F67]">결제 완료 건수</p>
+              <p className="text-2xl font-semibold text-[#245C3E] mt-2 tabular-nums">
+                {paymentStats.paidCount}건
+              </p>
+            </div>
+            <div className="bg-white border border-[#EAE4DB] p-5">
+              <p className="text-[11px] text-[#756F67]">취소/환불 합계 ({paymentStats.cancelledCount}건)</p>
+              <p className="text-2xl font-semibold text-[#756F67] mt-2 tabular-nums">
+                {paymentStats.cancelledAmount.toLocaleString()}원
+              </p>
+            </div>
+            <div className="bg-white border border-[#EAE4DB] p-5">
+              <p className="text-[11px] text-[#756F67]">결제 대기 / 실패</p>
+              <p className="text-2xl font-semibold text-[#9A4329] mt-2 tabular-nums">
+                {paymentStats.pendingCount} / {paymentStats.failedCount}건
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1 bg-[#EFECE5] p-1 overflow-x-auto">
+              {(
+                [
+                  { id: 'all', label: '전체' },
+                  { id: 'paid', label: '결제 완료' },
+                  { id: 'pending', label: '결제 대기' },
+                  { id: 'failed', label: '결제 실패' },
+                  { id: 'cancelled', label: '취소/환불' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setPaymentFilter(item.id)}
+                  className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                    paymentFilter === item.id
+                      ? 'bg-white text-[#1C1B19]'
+                      : 'text-[#57524C] hover:text-[#1C1B19]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <input
+              value={paymentSearch}
+              onChange={(e) => setPaymentSearch(e.target.value)}
+              placeholder="주문자, 아이디, 주문번호, 결제수단 검색"
+              className="w-full sm:w-72 h-9 px-3 bg-white border border-[#D4CCC0] text-xs outline-none focus:border-[#1C1B19]"
+            />
+          </div>
+
+          <div className="bg-white border border-[#EAE4DB] divide-y divide-[#EAE4DB]">
+            {filteredPayments.length === 0 ? (
+              <p className="px-5 py-12 text-center text-xs text-[#756F67]">
+                조건에 맞는 결제 내역이 없습니다.
+              </p>
+            ) : (
+              filteredPayments.map((order) => {
+                const pMeta = getPaymentStatusMeta(order.status);
+                const buyer = getOrderBuyerInfo(order);
+                const providerLabel =
+                  PAYMENT_PROVIDER_LABEL[order.paymentProvider ?? 'legacy'] ?? '기존';
+                const canCancel = pMeta.filterKey === 'paid';
+                const confirming = confirmCancelPaymentId === order.id;
+
+                return (
+                  <div key={order.id} className="p-5 flex flex-wrap items-start justify-between gap-4 text-xs">
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold text-[#1C1B19]">
+                          {buyer.label}
+                        </span>
+                        <span className={`px-2 py-0.5 border text-[11px] ${pMeta.className}`}>
+                          {pMeta.label}
+                        </span>
+                        <span className="px-1.5 py-0.5 bg-[#FAF9F6] border border-[#D9D2C7] text-[10px] text-[#57524C]">
+                          {providerLabel}
+                        </span>
+                        <span className="text-[11px] text-[#756F67] tabular-nums">
+                          {order.orderNumber}
+                        </span>
+                      </div>
+
+                      <p className="text-[#57524C]">
+                        {order.paymentMethod || (order.paymentProvider === 'points_only' ? '포인트 전액 결제' : '결제수단 정보 없음')}
+                        {' · '}
+                        {formatDateTime(order.paidAtMs ?? order.createdAtMs)}
+                      </p>
+
+                      <p className="text-[11px] text-[#756F67] truncate">
+                        {order.itemsSummary}
+                      </p>
+
+                      {order.paymentKey && (
+                        <div className="flex items-center gap-1.5 text-[11px] text-[#756F67] pt-0.5">
+                          <span className="truncate max-w-[260px] sm:max-w-[380px]">
+                            결제키: {order.paymentKey}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyText(order.paymentKey!, '결제키')}
+                            aria-label="결제키 복사"
+                            className="p-1 text-[#57524C] hover:text-[#1C1B19] cursor-pointer shrink-0"
+                          >
+                            <Copy className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col items-end gap-2 shrink-0 tabular-nums">
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-[#1C1B19]">
+                          {order.totalAmount.toLocaleString()}원
+                        </p>
+                        <p className="text-[11px] text-[#756F67]">
+                          상품 {order.subtotal.toLocaleString()}원
+                          {order.discountWon > 0 ? ` · 할인 -${order.discountWon.toLocaleString()}원` : ''}
+                        </p>
+                        <p className="text-[11px] text-[#756F67]">
+                          사용 {order.pointsUsed.toLocaleString()}P · 적립 {order.pointsEarned.toLocaleString()}P
+                        </p>
+                      </div>
+
+                      {canCancel && (
+                        confirming ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={cancellingPaymentId === order.id}
+                              onClick={() => void handleCancelPayment(order)}
+                              className="px-2.5 h-7 bg-[#9A4329] text-white text-[11px] font-medium hover:bg-[#823620] disabled:opacity-50 cursor-pointer"
+                            >
+                              {cancellingPaymentId === order.id ? '취소 중...' : '취소 확정'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmCancelPaymentId(null)}
+                              className="px-2.5 h-7 border border-[#D4CCC0] text-[11px] text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
+                            >
+                              닫기
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmCancelPaymentId(order.id)}
+                            className="px-3 h-7 border border-[#D4CCC0] text-[11px] font-medium text-[#57524C] hover:text-[#9A4329] hover:border-[#E7C2B8] cursor-pointer"
+                          >
+                            결제 취소
+                          </button>
+                        )
+                      )}
+                    </div>
                   </div>
                 );
               })
