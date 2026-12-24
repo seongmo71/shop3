@@ -4,6 +4,7 @@ import { buildCorsHeaders, jsonResponse } from '../_shared/cors.ts';
 interface CancelBody {
   orderId?: unknown;
   cancelReason?: unknown;
+  cancelAmount?: unknown;
 }
 
 function normalizeSecret(value: string | undefined): string {
@@ -46,8 +47,15 @@ Deno.serve(async (req: Request) => {
       ? body.cancelReason.trim().slice(0, 200)
       : '고객 요청 취소';
 
+  const hasCancelAmount = body.cancelAmount !== undefined && body.cancelAmount !== null;
+  const requestedAmount = hasCancelAmount ? Number(body.cancelAmount) : null;
+
   if (!orderId || !/^[0-9a-f-]{36}$/i.test(orderId)) {
     return jsonResponse(req, 400, { error: '올바르지 않은 주문 ID입니다.' });
+  }
+
+  if (hasCancelAmount && (!Number.isInteger(requestedAmount) || (requestedAmount ?? 0) <= 0)) {
+    return jsonResponse(req, 400, { error: '취소 금액은 0보다 큰 정수여야 합니다.' });
   }
 
   const userClient = createClient(supabaseUrl, supabaseAnonKey, {
@@ -71,7 +79,7 @@ Deno.serve(async (req: Request) => {
   const [{ data: order, error: orderError }, { data: callerProfile }] = await Promise.all([
     adminClient
       .from('orders')
-      .select('id, user_id, order_number, total_amount, status, payment_provider, payment_key')
+      .select('id, user_id, order_number, total_amount, refunded_amount, status, payment_provider, payment_key')
       .eq('id', orderId)
       .maybeSingle(),
     adminClient
@@ -93,12 +101,43 @@ Deno.serve(async (req: Request) => {
   }
 
   if (order.status === 'cancelled') {
-    return jsonResponse(req, 200, { orderId: order.id, alreadyCancelled: true });
+    return jsonResponse(req, 200, {
+      orderId: order.id,
+      status: 'cancelled',
+      refundedAmount: Number(order.total_amount ?? 0),
+      alreadyCancelled: true,
+    });
   }
 
+  // 고객은 결제완료(상품준비 전) 상태에서만 즉시 전액 취소 가능
   if (!isAdmin && order.status !== 'confirmed') {
-    return jsonResponse(req, 409, { error: '출고 준비/배송 시작 이후에는 고객센터로 문의해 주세요.' });
+    return jsonResponse(req, 409, {
+      error: '상품 준비 또는 배송 시작 이후에는 즉시 취소가 불가합니다. 취소 요청 또는 교환/반품 신청을 이용해 주세요.',
+    });
   }
+
+  const totalAmount = Number(order.total_amount ?? 0);
+  const alreadyRefunded = Math.max(0, Number(order.refunded_amount ?? 0));
+  const remainingAmount = Math.max(0, totalAmount - alreadyRefunded);
+
+  if (remainingAmount <= 0 && totalAmount > 0) {
+    return jsonResponse(req, 409, { error: '이미 전액 환불된 주문입니다.' });
+  }
+
+  const isPartial =
+    isAdmin && requestedAmount !== null && requestedAmount < remainingAmount;
+
+  if (!isAdmin && requestedAmount !== null && requestedAmount !== remainingAmount) {
+    return jsonResponse(req, 403, { error: '부분 취소는 관리자만 처리할 수 있습니다.' });
+  }
+
+  if (requestedAmount !== null && requestedAmount > remainingAmount) {
+    return jsonResponse(req, 400, {
+      error: `취소 금액은 남은 결제 금액(${remainingAmount.toLocaleString()}원) 이하여야 합니다.`,
+    });
+  }
+
+  const effectiveCancelAmount = requestedAmount ?? remainingAmount;
 
   if (order.payment_provider === 'toss' && order.payment_key) {
     if (!tossSecretKey) {
@@ -106,6 +145,15 @@ Deno.serve(async (req: Request) => {
     }
 
     const basicAuth = btoa(`${tossSecretKey}:`);
+    const tossBody: Record<string, unknown> = { cancelReason };
+    if (isPartial) {
+      tossBody.cancelAmount = effectiveCancelAmount;
+    }
+
+    const idempotencyKey = isPartial
+      ? `cancel-${order.order_number}-${alreadyRefunded}-${effectiveCancelAmount}`
+      : `cancel-${order.order_number}-full`;
+
     let tossResp: Response;
     try {
       tossResp = await fetch(
@@ -115,9 +163,9 @@ Deno.serve(async (req: Request) => {
           headers: {
             Authorization: `Basic ${basicAuth}`,
             'Content-Type': 'application/json',
-            'Idempotency-Key': `cancel-${order.order_number}`,
+            'Idempotency-Key': idempotencyKey,
           },
-          body: JSON.stringify({ cancelReason }),
+          body: JSON.stringify(tossBody),
         },
       );
     } catch {
@@ -129,7 +177,6 @@ Deno.serve(async (req: Request) => {
         code?: string;
         message?: string;
       };
-      // 이미 취소된 결제는 DB 상태 정리를 이어서 진행
       if (tossErr.code !== 'ALREADY_CANCELED_PAYMENT') {
         return jsonResponse(req, 400, {
           error: tossErr.message || '결제 취소에 실패했습니다.',
@@ -137,6 +184,25 @@ Deno.serve(async (req: Request) => {
         });
       }
     }
+  }
+
+  if (isPartial) {
+    const { data: partialResult, error: partialError } = await adminClient.rpc(
+      'partial_refund_order_atomic',
+      {
+        p_order_id: order.id,
+        p_refund_amount: effectiveCancelAmount,
+        p_cancel_reason: cancelReason,
+      },
+    );
+
+    if (partialError) {
+      return jsonResponse(req, 500, {
+        error: partialError.message || '부분 환불 반영 중 오류가 발생했습니다.',
+      });
+    }
+
+    return jsonResponse(req, 200, (partialResult ?? {}) as Record<string, unknown>);
   }
 
   const { data: cancelResult, error: cancelError } = await adminClient.rpc(

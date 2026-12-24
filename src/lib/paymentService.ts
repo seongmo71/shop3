@@ -1,4 +1,4 @@
-import { CartItem, OrderReceipt, PendingOrderResult, ShippingForm } from '../types';
+import { CartItem, OrderReceipt, OrderStatus, PendingOrderResult, ShippingForm } from '../types';
 import { supabase } from './supabase';
 
 const PENDING_ORDER_SOURCE_KEY = 'mung-shop-pending-order-source';
@@ -184,12 +184,73 @@ export async function confirmTossPayment(params: {
   };
 }
 
+export interface CancelOrderPaymentResult {
+  orderId?: string;
+  status?: OrderStatus;
+  refundedAmount?: number;
+  partial?: boolean;
+}
+
 export async function cancelOrderWithPayment(
   orderId: string,
   cancelReason = '고객 요청 취소',
-): Promise<void> {
-  await callSupabaseEdgeFunction('toss-cancel', {
+  cancelAmount?: number,
+): Promise<CancelOrderPaymentResult> {
+  const body: Record<string, unknown> = {
     orderId,
     cancelReason: cancelReason.trim().slice(0, 200) || '고객 요청 취소',
+  };
+  if (typeof cancelAmount === 'number' && Number.isFinite(cancelAmount) && cancelAmount > 0) {
+    body.cancelAmount = Math.trunc(cancelAmount);
+  }
+  const payload = await callSupabaseEdgeFunction<CancelOrderPaymentResult>('toss-cancel', body);
+  return {
+    orderId: typeof payload.orderId === 'string' ? payload.orderId : orderId,
+    status: typeof payload.status === 'string' ? (payload.status as OrderStatus) : undefined,
+    refundedAmount:
+      typeof payload.refundedAmount === 'number' && Number.isFinite(payload.refundedAmount)
+        ? payload.refundedAmount
+        : undefined,
+    partial: Boolean(payload.partial),
+  };
+}
+
+export async function requestOrderAction(
+  orderId: string,
+  action: 'cancel_request' | 'return_request',
+  reason: string,
+): Promise<{ status: OrderStatus; requestReason: string }> {
+  const cleanedReason =
+    reason.trim().slice(0, 300) || (action === 'cancel_request' ? '고객 취소 요청' : '고객 교환/반품 신청');
+  const { data, error } = await supabase.rpc('request_order_action', {
+    p_order_id: orderId,
+    p_action: action,
+    p_reason: cleanedReason,
   });
+
+  if (error) {
+    const code = error.code || '';
+    const msg = (error.message || '').toLowerCase();
+    if (
+      code === 'PGRST202' ||
+      code === '42883' ||
+      msg.includes('could not find the function') ||
+      msg.includes('does not exist')
+    ) {
+      throw new Error(
+        '주문 취소/반품 요청 DB 마이그레이션이 아직 실행되지 않았습니다. Supabase SQL Editor에서 supabase/migrations/20261224_order_lifecycle_refunds.sql을 실행해 주세요.',
+      );
+    }
+    throw new Error(error.message || '요청 처리 중 오류가 발생했습니다.');
+  }
+
+  const result = (data ?? {}) as Record<string, unknown>;
+  const fallbackStatus: OrderStatus =
+    action === 'cancel_request' ? 'cancel_requested' : 'return_requested';
+  return {
+    status:
+      typeof result.status === 'string' ? (result.status as OrderStatus) : fallbackStatus,
+    requestReason:
+      typeof result.requestReason === 'string' ? result.requestReason : cleanedReason,
+  };
 }

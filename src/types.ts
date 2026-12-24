@@ -40,8 +40,11 @@ export type OrderStatus =
   | 'pending_payment'
   | 'payment_failed'
   | 'confirmed'
+  | 'preparing'
+  | 'cancel_requested'
   | 'shipped'
   | 'delivered'
+  | 'return_requested'
   | 'cancelled';
 
 export type PaymentProvider = 'legacy' | 'toss' | 'points_only';
@@ -57,7 +60,9 @@ export interface OrderRecord {
   pointsEarned: number;
   discountWon: number;
   totalAmount: number;
+  refundedAmount?: number;
   status: OrderStatus;
+  requestReason?: string;
   paymentProvider?: PaymentProvider;
   paymentKey?: string;
   paymentMethod?: string;

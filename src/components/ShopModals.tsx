@@ -132,6 +132,7 @@ export function MemberModal({
   onUpdateName,
   onUpdatePhone,
   onCancelOrder,
+  onRequestOrderAction,
   onLogout,
   onGoLogin,
 }: {
@@ -151,6 +152,11 @@ export function MemberModal({
   onUpdateName: (name: string) => Promise<void>;
   onUpdatePhone?: (phone: string) => Promise<void>;
   onCancelOrder: (orderId: string) => Promise<void>;
+  onRequestOrderAction?: (
+    orderId: string,
+    action: 'cancel_request' | 'return_request',
+    reason: string,
+  ) => Promise<void>;
   onLogout: () => Promise<void>;
   onGoLogin: () => void;
 }) {
@@ -165,6 +171,13 @@ export function MemberModal({
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [orderItemsMap, setOrderItemsMap] = useState<Record<string, OrderItemRecord[]>>({});
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [requestFormState, setRequestFormState] = useState<{
+    orderId: string;
+    action: 'cancel_request' | 'return_request';
+    reason: string;
+  } | null>(null);
+  const [submittingRequestId, setSubmittingRequestId] = useState<string | null>(null);
+  const [orderActionError, setOrderActionError] = useState<{ orderId: string; message: string } | null>(null);
   const [recheckingSchema, setRecheckingSchema] = useState(false);
   const [visibleOrderCount, setVisibleOrderCount] = useState(ORDER_PAGE_SIZE);
   const [loadingMoreOrders, setLoadingMoreOrders] = useState(false);
@@ -184,6 +197,8 @@ export function MemberModal({
     if (open) {
       setVisibleOrderCount(ORDER_PAGE_SIZE);
       setExpandedOrderId(null);
+      setRequestFormState(null);
+      setOrderActionError(null);
       if (initialTab) {
         setTab(initialTab);
       }
@@ -432,57 +447,223 @@ export function MemberModal({
                     {visibleOrders.map((order) => {
                       const isExpanded = expandedOrderId === order.id;
                       const items = orderItemsMap[order.id] || [];
+                      const refundedAmount = order.refundedAmount ?? 0;
+                      const isPartiallyRefunded =
+                        refundedAmount > 0 && refundedAmount < order.totalAmount;
+                      const isRequestOpen = requestFormState?.orderId === order.id;
+                      const statusMeta =
+                        order.status === 'cancelled'
+                          ? { label: '주문 취소됨', className: 'text-[#756F67]' }
+                          : order.status === 'preparing'
+                            ? { label: '상품준비중', className: 'text-[#8B5E12]' }
+                            : order.status === 'cancel_requested'
+                              ? { label: '취소 요청중', className: 'text-[#9A4329]' }
+                              : order.status === 'shipped'
+                                ? { label: '배송중', className: 'text-[#28517A]' }
+                                : order.status === 'delivered'
+                                  ? { label: '배송 완료', className: 'text-[#245C3E]' }
+                                  : order.status === 'return_requested'
+                                    ? { label: '교환/반품 신청됨', className: 'text-[#9A4329]' }
+                                    : { label: '결제완료', className: 'text-[#2F4B26]' };
                       return (
                         <li key={order.id} className="border border-[#EAE4DB] bg-[#FAF9F6]">
                           <div className="p-4">
-                            <div className="flex items-center justify-between">
+                            <div className="flex items-center justify-between gap-2">
                               <div>
                                 <p className="text-sm font-medium">
                                   주문번호 <span className="text-[#1C1B19]">{order.orderNumber}</span>
                                 </p>
                                 <p className="text-xs text-[#756F67]">{formatDate(order.createdAtMs)}</p>
                               </div>
-                              <div className="text-right">
-                                <span
-                                  className={`text-xs font-medium ${
-                                    order.status === 'cancelled'
-                                      ? 'text-[#756F67]'
-                                      : order.status === 'shipped'
-                                      ? 'text-[#9A4329]'
-                                      : order.status === 'delivered'
-                                      ? 'text-[#9A4329]'
-                                      : 'text-[#2F4B26]'
-            }`}
-                                >
-                                  {order.status === 'cancelled'
-                                    ? '주문 취소됨'
-                                    : order.status === 'shipped'
-                                    ? '배송중'
-                                    : order.status === 'delivered'
-                                    ? '배송 완료'
-                                    : '주문 확정'}
+                              <div className="text-right space-y-0.5 shrink-0">
+                                <span className={`text-xs font-semibold ${statusMeta.className}`}>
+                                  {statusMeta.label}
                                 </span>
+                                {isPartiallyRefunded && (
+                                  <p className="text-[11px] text-[#9A4329] tabular-nums">
+                                    부분 환불 {refundedAmount.toLocaleString()}원
+                                  </p>
+                                )}
                               </div>
                             </div>
 
-                            <div className="mt-3 text-xs text-[#57524C]">
+                            <div className="mt-3 text-xs text-[#57524C] space-y-0.5">
                               <p>{order.itemsSummary}</p>
                               <p>{order.recipientName} · {order.address} {order.addressDetail}</p>
                               {order.paymentMethod && <p>결제 수단: {order.paymentMethod}</p>}
                               {order.trackingNumber && <p>운송장 번호: {order.trackingNumber}</p>}
+                              {order.requestReason && (
+                                <p className="text-[#9A4329]">요청 사유: {order.requestReason}</p>
+                              )}
                             </div>
 
-                            <div className="mt-2 text-right text-sm font-medium">
+                            <div className="mt-2 text-right text-sm font-medium tabular-nums">
                               {order.totalAmount.toLocaleString()}원
                             </div>
 
-                            <button
-                              type="button"
-                              onClick={() => handleToggleOrderItems(order.id)}
-                              className="mt-2 inline-flex items-center gap-1 text-xs text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
-                            >
-                              상세 품목 {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                            </button>
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleOrderItems(order.id)}
+                                className="inline-flex items-center gap-1 text-xs text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
+                              >
+                                상세 품목 {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                              </button>
+
+                              {order.status === 'confirmed' && (
+                                <button
+                                  type="button"
+                                  disabled={cancellingId === order.id}
+                                  onClick={async () => {
+                                    setOrderActionError(null);
+                                    setCancellingId(order.id);
+                                    try {
+                                      await onCancelOrder(order.id);
+                                    } catch (error) {
+                                      setOrderActionError({
+                                        orderId: order.id,
+                                        message:
+                                          error instanceof Error
+                                            ? error.message
+                                            : '주문 취소에 실패했습니다.',
+                                      });
+                                    } finally {
+                                      setCancellingId(null);
+                                    }
+                                  }}
+                                  className={`px-3 py-1.5 border border-[#E7C2B8] bg-white text-xs font-medium text-[#9A4329] hover:bg-[#FDF4F2] ${
+                                    cancellingId === order.id ? 'opacity-50' : ''
+                                  } cursor-pointer`}
+                                >
+                                  {cancellingId === order.id ? '취소 처리 중...' : '주문 취소'}
+                                </button>
+                              )}
+
+                              {order.status === 'preparing' && onRequestOrderAction && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOrderActionError(null);
+                                    setRequestFormState(
+                                      isRequestOpen && requestFormState?.action === 'cancel_request'
+                                        ? null
+                                        : { orderId: order.id, action: 'cancel_request', reason: '' },
+                                    );
+                                  }}
+                                  className="px-3 py-1.5 border border-[#D4CCC0] bg-white text-xs font-medium text-[#1C1B19] hover:bg-[#EFECE5] cursor-pointer"
+                                >
+                                  취소 요청
+                                </button>
+                              )}
+
+                              {(order.status === 'shipped' || order.status === 'delivered') &&
+                                onRequestOrderAction && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOrderActionError(null);
+                                      setRequestFormState(
+                                        isRequestOpen && requestFormState?.action === 'return_request'
+                                          ? null
+                                          : { orderId: order.id, action: 'return_request', reason: '' },
+                                      );
+                                    }}
+                                    className="px-3 py-1.5 border border-[#D4CCC0] bg-white text-xs font-medium text-[#1C1B19] hover:bg-[#EFECE5] cursor-pointer"
+                                  >
+                                    교환/반품 신청
+                                  </button>
+                                )}
+                            </div>
+
+                            {orderActionError?.orderId === order.id && (
+                              <p className="mt-2 text-xs text-[#9A4329] bg-[#FDF4F2] border border-[#E7C2B8] p-2">
+                                {orderActionError.message}
+                              </p>
+                            )}
+
+                            {order.status === 'cancel_requested' && (
+                              <p className="mt-2 text-[11px] text-[#756F67] bg-white border border-[#EAE4DB] px-3 py-2">
+                                취소 요청이 접수되었습니다. 관리자 확인 후 결제 취소 및 환불이 진행됩니다.
+                              </p>
+                            )}
+
+                            {order.status === 'return_requested' && (
+                              <p className="mt-2 text-[11px] text-[#756F67] bg-white border border-[#EAE4DB] px-3 py-2">
+                                교환/반품 신청이 접수되었습니다. 상품 회수 및 검수 확인 후 환불 처리됩니다.
+                              </p>
+                            )}
+
+                            {isRequestOpen && requestFormState && onRequestOrderAction && (
+                              <form
+                                className="mt-3 pt-3 border-t border-[#E5DFD5] space-y-2"
+                                onSubmit={async (e) => {
+                                  e.preventDefault();
+                                  setOrderActionError(null);
+                                  setSubmittingRequestId(order.id);
+                                  try {
+                                    await onRequestOrderAction(
+                                      order.id,
+                                      requestFormState.action,
+                                      requestFormState.reason,
+                                    );
+                                    setRequestFormState(null);
+                                  } catch (error) {
+                                    setOrderActionError({
+                                      orderId: order.id,
+                                      message:
+                                        error instanceof Error
+                                          ? error.message
+                                          : '요청 접수에 실패했습니다.',
+                                    });
+                                  } finally {
+                                    setSubmittingRequestId(null);
+                                  }
+                                }}
+                              >
+                                <p className="text-[11px] text-[#57524C]">
+                                  {requestFormState.action === 'cancel_request'
+                                    ? '상품 준비 중 단계로, 관리자 확인 후 결제 취소가 진행됩니다.'
+                                    : '배송중/배송 완료 단계로, 회수 및 검수 후 환불이 진행됩니다.'}
+                                </p>
+                                <input
+                                  type="text"
+                                  maxLength={300}
+                                  value={requestFormState.reason}
+                                  onChange={(e) =>
+                                    setRequestFormState({
+                                      ...requestFormState,
+                                      reason: e.target.value,
+                                    })
+                                  }
+                                  placeholder={
+                                    requestFormState.action === 'cancel_request'
+                                      ? '취소 사유를 입력해 주세요 (예: 옵션 변경, 단순 변심)'
+                                      : '교환/반품 사유를 입력해 주세요 (예: 상품 파손, 오배송, 단순 변심)'
+                                  }
+                                  className="w-full px-3 py-2 border border-[#D9D2C7] bg-white text-xs outline-none focus:border-[#1C1B19]"
+                                />
+                                <div className="flex justify-end gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setRequestFormState(null)}
+                                    className="px-3 py-1.5 border border-[#D4CCC0] bg-white text-xs text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
+                                  >
+                                    닫기
+                                  </button>
+                                  <button
+                                    type="submit"
+                                    disabled={submittingRequestId === order.id}
+                                    className="px-3 py-1.5 bg-[#9A4329] text-white text-xs font-medium hover:bg-[#823620] disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {submittingRequestId === order.id
+                                      ? '접수 중...'
+                                      : requestFormState.action === 'cancel_request'
+                                        ? '취소 요청 접수'
+                                        : '교환/반품 신청 접수'}
+                                  </button>
+                                </div>
+                              </form>
+                            )}
 
                             {isExpanded && (
                               <div className="mt-2 pt-2 border-t border-[#E5DFD5]">
@@ -509,24 +690,6 @@ export function MemberModal({
                                   </div>
                                 )}
                               </div>
-                            )}
-
-                            {order.status === 'confirmed' && (
-                              <button
-                                type="button"
-                                disabled={cancellingId === order.id}
-                                onClick={async () => {
-                                  setCancellingId(order.id);
-                                  try {
-                                    await onCancelOrder(order.id);
-                                  } finally {
-                                    setCancellingId(null);
-                                  }
-                                }}
-                                className={`mt-2 text-xs ${cancellingId === order.id ? 'opacity-50' : 'text-[#9A4329] hover:underline'} cursor-pointer`}
-                              >
-                                {cancellingId === order.id ? '취소 중...' : '주문 취소'}
-                              </button>
                             )}
                           </div>
                         </li>

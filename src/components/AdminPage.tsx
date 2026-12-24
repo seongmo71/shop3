@@ -91,6 +91,20 @@ function getPaymentStatusMeta(status: OrderStatus): {
       className: 'bg-[#F4F1EA] text-[#756F67] border-[#D9D2C7]',
     };
   }
+  if (status === 'cancel_requested') {
+    return {
+      filterKey: 'paid',
+      label: '결제 완료 (취소 요청)',
+      className: 'bg-[#FDF4F2] text-[#9A4329] border-[#E7C2B8]',
+    };
+  }
+  if (status === 'return_requested') {
+    return {
+      filterKey: 'paid',
+      label: '결제 완료 (반품 신청)',
+      className: 'bg-[#FDF4F2] text-[#9A4329] border-[#E7C2B8]',
+    };
+  }
   return {
     filterKey: 'paid',
     label: '결제 완료',
@@ -101,11 +115,28 @@ function getPaymentStatusMeta(status: OrderStatus): {
 const ORDER_STATUS_META: Record<OrderStatus, { label: string; className: string }> = {
   pending_payment: { label: '결제 대기', className: 'bg-[#FAF9F6] text-[#756F67] border-[#D9D2C7]' },
   payment_failed: { label: '결제 실패', className: 'bg-[#FDF4F2] text-[#7D2E18] border-[#E7C2B8]' },
-  confirmed: { label: '주문 확정', className: 'bg-[#FDF4F2] text-[#9A4329] border-[#E7C2B8]' },
+  confirmed: { label: '결제완료', className: 'bg-[#FDF4F2] text-[#9A4329] border-[#E7C2B8]' },
+  preparing: { label: '상품준비중', className: 'bg-[#FAF5EB] text-[#8B5E12] border-[#E5D3B3]' },
+  cancel_requested: { label: '취소 요청중', className: 'bg-[#FDF4F2] text-[#9A4329] border-[#E7C2B8]' },
   shipped: { label: '배송중', className: 'bg-[#F0F4F8] text-[#28517A] border-[#C6D6E6]' },
   delivered: { label: '배송 완료', className: 'bg-[#EEF5F0] text-[#245C3E] border-[#C3DEC9]' },
+  return_requested: { label: '교환/반품 신청', className: 'bg-[#FDF4F2] text-[#9A4329] border-[#E7C2B8]' },
   cancelled: { label: '주문 취소', className: 'bg-[#F4F1EA] text-[#756F67] border-[#D9D2C7]' },
 };
+
+function isOrderRefundable(order: OrderRecord): boolean {
+  if (
+    order.status === 'cancelled' ||
+    order.status === 'pending_payment' ||
+    order.status === 'payment_failed'
+  ) {
+    return false;
+  }
+  if (order.paymentProvider === 'toss' && order.paymentKey) {
+    return Math.max(0, order.totalAmount - (order.refundedAmount ?? 0)) > 0;
+  }
+  return true;
+}
 
 function formatDateTime(ms: number): string {
   const date = new Date(ms);
@@ -166,10 +197,13 @@ export function AdminPage({
   >({});
   const [savingOrderId, setSavingOrderId] = useState<string | null>(null);
 
-  // Payments filters & cancellation state
+  // Payments filters & forced cancellation modal state
   const [paymentSearch, setPaymentSearch] = useState('');
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>('all');
-  const [confirmCancelPaymentId, setConfirmCancelPaymentId] = useState<string | null>(null);
+  const [cancelModalOrder, setCancelModalOrder] = useState<OrderRecord | null>(null);
+  const [cancelModalAmount, setCancelModalAmount] = useState('');
+  const [cancelModalReason, setCancelModalReason] = useState('');
+  const [cancelModalError, setCancelModalError] = useState('');
   const [cancellingPaymentId, setCancellingPaymentId] = useState<string | null>(null);
 
   // Members filters & adjustment state
@@ -253,15 +287,24 @@ export function AdminPage({
         order.status !== 'pending_payment' &&
         order.status !== 'payment_failed',
     );
-    const totalSales = validOrders.reduce((sum, order) => sum + order.totalAmount, 0);
-    const pendingShipCount = orders.filter((order) => order.status === 'confirmed').length;
+    const totalSales = validOrders.reduce(
+      (sum, order) => sum + Math.max(0, order.totalAmount - (order.refundedAmount ?? 0)),
+      0,
+    );
+    const pendingShipCount = orders.filter(
+      (order) => order.status === 'confirmed' || order.status === 'preparing',
+    ).length;
     const shippedCount = orders.filter((order) => order.status === 'shipped').length;
+    const requestCount = orders.filter(
+      (order) => order.status === 'cancel_requested' || order.status === 'return_requested',
+    ).length;
     const pendingQnaCount = qnaItems.filter((item) => item.status === 'pending').length;
     return {
       totalSales,
       orderCount: validOrders.length + orders.filter((order) => order.status === 'cancelled').length,
       pendingShipCount,
       shippedCount,
+      requestCount,
       memberCount: members.length,
       productCount: products.length,
       pendingQnaCount,
@@ -315,9 +358,13 @@ export function AdminPage({
 
     for (const order of orders) {
       const key = getPaymentStatusMeta(order.status).filterKey;
+      const refunded = Math.max(0, order.refundedAmount ?? 0);
       if (key === 'paid') {
-        paidAmount += order.totalAmount;
+        paidAmount += Math.max(0, order.totalAmount - refunded);
         paidCount += 1;
+        if (refunded > 0) {
+          cancelledAmount += refunded;
+        }
       } else if (key === 'cancelled') {
         cancelledAmount += order.totalAmount;
         cancelledCount += 1;
@@ -388,23 +435,40 @@ export function AdminPage({
     }
   };
 
+  const openCancelModal = (order: OrderRecord, defaultReason = '') => {
+    const remaining = Math.max(0, order.totalAmount - (order.refundedAmount ?? 0));
+    setCancelModalOrder(order);
+    setCancelModalAmount(String(remaining));
+    setCancelModalReason(defaultReason || order.requestReason || '');
+    setCancelModalError('');
+  };
+
+  const closeCancelModal = () => {
+    if (cancellingPaymentId) return;
+    setCancelModalOrder(null);
+    setCancelModalAmount('');
+    setCancelModalReason('');
+    setCancelModalError('');
+  };
+
   const handleSaveOrder = async (order: OrderRecord) => {
     const draft = orderDrafts[order.id] ?? {
       status: order.status,
       trackingNumber: order.trackingNumber ?? '',
     };
+    if (
+      draft.status === 'cancelled' &&
+      order.status !== 'cancelled' &&
+      order.paymentProvider === 'toss' &&
+      order.paymentKey
+    ) {
+      openCancelModal(order, order.requestReason || '관리자 주문 취소');
+      return;
+    }
+
     setSavingOrderId(order.id);
     try {
-      if (
-        draft.status === 'cancelled' &&
-        order.status !== 'cancelled' &&
-        order.paymentProvider === 'toss' &&
-        order.paymentKey
-      ) {
-        await cancelOrderWithPayment(order.id, '관리자 주문 취소');
-      } else {
-        await updateAdminOrderStatus(order.id, draft.status, draft.trackingNumber);
-      }
+      await updateAdminOrderStatus(order.id, draft.status, draft.trackingNumber);
       setOrders((prev) =>
         prev.map((row) =>
           row.id === order.id
@@ -417,11 +481,7 @@ export function AdminPage({
             : row,
         ),
       );
-      showToast(
-        draft.status === 'cancelled' && order.paymentProvider === 'toss' && order.paymentKey
-          ? `주문 ${order.orderNumber} 결제 취소 및 환불 처리를 완료했습니다.`
-          : `주문 ${order.orderNumber} 상태를 저장했습니다.`,
-      );
+      showToast(`주문 ${order.orderNumber} 상태를 저장했습니다.`);
     } catch (error) {
       showToast(error instanceof Error ? error.message : '주문 상태 저장 실패');
     } finally {
@@ -429,29 +489,95 @@ export function AdminPage({
     }
   };
 
-  const handleCancelPayment = async (order: OrderRecord) => {
+  const handleConfirmForcedCancel = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!cancelModalOrder) return;
+
+    const order = cancelModalOrder;
+    const isTossOrder = Boolean(order.paymentProvider === 'toss' && order.paymentKey);
+    const alreadyRefunded = Math.max(0, order.refundedAmount ?? 0);
+    const remaining = Math.max(0, order.totalAmount - alreadyRefunded);
+    const reason = cancelModalReason.trim();
+
+    if (!reason) {
+      setCancelModalError('취소 사유를 입력해 주세요.');
+      return;
+    }
+
+    let parsedAmount = remaining;
+    if (isTossOrder) {
+      parsedAmount = Math.trunc(Number(cancelModalAmount.replace(/,/g, '').trim()));
+      if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+        setCancelModalError('취소 금액은 1원 이상의 정수로 입력해 주세요.');
+        return;
+      }
+      if (parsedAmount > remaining) {
+        setCancelModalError(
+          `잔여 환불 가능 금액(${remaining.toLocaleString()}원)을 초과할 수 없습니다.`,
+        );
+        return;
+      }
+    }
+
+    setCancelModalError('');
     setCancellingPaymentId(order.id);
     try {
-      if (order.paymentProvider === 'toss' && order.paymentKey) {
-        await cancelOrderWithPayment(order.id, '관리자 결제 취소');
+      if (isTossOrder) {
+        const result = await cancelOrderWithPayment(order.id, reason, parsedAmount);
+        const nextStatus: OrderStatus =
+          result.status ?? (parsedAmount < remaining ? order.status : 'cancelled');
+        const nextRefunded =
+          typeof result.refundedAmount === 'number'
+            ? result.refundedAmount
+            : alreadyRefunded + parsedAmount;
+        setOrders((prev) =>
+          prev.map((row) =>
+            row.id === order.id
+              ? {
+                  ...row,
+                  status: nextStatus,
+                  refundedAmount: nextRefunded,
+                  requestReason: reason,
+                  updatedAtMs: Date.now(),
+                }
+              : row,
+          ),
+        );
+        setOrderDrafts((prev) => ({
+          ...prev,
+          [order.id]: {
+            status: nextStatus,
+            trackingNumber: prev[order.id]?.trackingNumber ?? order.trackingNumber ?? '',
+          },
+        }));
+        showToast(
+          result.partial || parsedAmount < remaining
+            ? `주문 ${order.orderNumber}에서 ${parsedAmount.toLocaleString()}원 부분 환불 처리를 완료했습니다.`
+            : `주문 ${order.orderNumber} 전액 결제 취소 및 환불 처리를 완료했습니다.`,
+        );
       } else {
         await updateAdminOrderStatus(order.id, 'cancelled', order.trackingNumber ?? '');
+        setOrders((prev) =>
+          prev.map((row) =>
+            row.id === order.id
+              ? { ...row, status: 'cancelled', updatedAtMs: Date.now() }
+              : row,
+          ),
+        );
+        setOrderDrafts((prev) => ({
+          ...prev,
+          [order.id]: {
+            status: 'cancelled',
+            trackingNumber: prev[order.id]?.trackingNumber ?? order.trackingNumber ?? '',
+          },
+        }));
+        showToast(`주문 ${order.orderNumber} 주문을 취소했습니다.`);
       }
-      setOrders((prev) =>
-        prev.map((row) =>
-          row.id === order.id
-            ? { ...row, status: 'cancelled', updatedAtMs: Date.now() }
-            : row,
-        ),
-      );
-      setConfirmCancelPaymentId(null);
-      showToast(
-        order.paymentProvider === 'toss' && order.paymentKey
-          ? `주문 ${order.orderNumber} 결제 취소 및 환불 처리를 완료했습니다.`
-          : `주문 ${order.orderNumber} 주문을 취소했습니다.`,
-      );
+      setCancelModalOrder(null);
+      setCancelModalAmount('');
+      setCancelModalReason('');
     } catch (error) {
-      showToast(error instanceof Error ? error.message : '결제 취소 처리 실패');
+      setCancelModalError(error instanceof Error ? error.message : '결제 취소 처리 실패');
     } finally {
       setCancellingPaymentId(null);
     }
@@ -1009,9 +1135,9 @@ export function AdminPage({
               </p>
             </div>
             <div className="bg-white border border-[#EAE4DB] p-5">
-              <p className="text-[11px] text-[#756F67]">미답변 Q&amp;A 문의</p>
+              <p className="text-[11px] text-[#756F67]">취소/반품 요청 · 미답변 문의</p>
               <p className="text-2xl font-semibold text-[#1C1B19] mt-2 tabular-nums">
-                {stats.pendingQnaCount}건
+                {stats.requestCount} / {stats.pendingQnaCount}건
               </p>
             </div>
           </div>
@@ -1083,9 +1209,12 @@ export function AdminPage({
               {(
                 [
                   { id: 'all', label: '전체' },
-                  { id: 'confirmed', label: '주문 확정' },
+                  { id: 'confirmed', label: '결제완료' },
+                  { id: 'preparing', label: '상품준비중' },
+                  { id: 'cancel_requested', label: '취소 요청중' },
                   { id: 'shipped', label: '배송중' },
                   { id: 'delivered', label: '배송 완료' },
+                  { id: 'return_requested', label: '교환/반품 신청' },
                   { id: 'cancelled', label: '취소' },
                 ] as const
               ).map((item) => (
@@ -1126,6 +1255,10 @@ export function AdminPage({
                   trackingNumber: order.trackingNumber ?? '',
                 };
                 const items = orderItemsMap[order.id] || [];
+                const refundedAmount = Math.max(0, order.refundedAmount ?? 0);
+                const isPartiallyRefunded =
+                  refundedAmount > 0 && refundedAmount < order.totalAmount;
+                const canRefund = isOrderRefundable(order);
 
                 return (
                   <div key={order.id} className="p-5 space-y-4">
@@ -1138,6 +1271,11 @@ export function AdminPage({
                           <span className={`px-2 py-0.5 border text-[11px] ${meta.className}`}>
                             {meta.label}
                           </span>
+                          {isPartiallyRefunded && (
+                            <span className="px-2 py-0.5 border border-[#E7C2B8] bg-[#FDF4F2] text-[11px] text-[#9A4329] tabular-nums">
+                              부분 환불 {refundedAmount.toLocaleString()}원
+                            </span>
+                          )}
                           <span className="text-[11px] text-[#756F67] tabular-nums">
                             {order.orderNumber}
                           </span>
@@ -1151,10 +1289,15 @@ export function AdminPage({
                         <p className="text-[11px] text-[#756F67]">
                           {order.recipientName} ({order.phone}) · {formatDateTime(order.createdAtMs)}
                         </p>
+                        {order.requestReason && (
+                          <p className="text-[11px] text-[#9A4329] bg-[#FDF4F2] border border-[#E7C2B8] px-2.5 py-1 inline-block mt-1">
+                            고객 요청 사유: {order.requestReason}
+                          </p>
+                        )}
                       </div>
 
-                      <div className="flex items-center gap-3 shrink-0">
-                        <div className="text-right tabular-nums">
+                      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <div className="text-right tabular-nums mr-1">
                           <p className="text-sm font-semibold text-[#1C1B19]">
                             {order.totalAmount.toLocaleString()}원
                           </p>
@@ -1162,6 +1305,15 @@ export function AdminPage({
                             사용 {order.pointsUsed.toLocaleString()}P · 적립 {order.pointsEarned.toLocaleString()}P
                           </p>
                         </div>
+                        {canRefund && (
+                          <button
+                            type="button"
+                            onClick={() => openCancelModal(order)}
+                            className="px-2.5 h-8 border border-[#E7C2B8] bg-[#FDF4F2] text-[11px] font-medium text-[#9A4329] hover:bg-[#F9E4DF] whitespace-nowrap cursor-pointer"
+                          >
+                            결제 취소(강제 환불)
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => void handleToggleOrderDetail(order)}
@@ -1229,9 +1381,12 @@ export function AdminPage({
                                 }
                                 className="w-full h-9 px-2.5 bg-white border border-[#D4CCC0] text-xs outline-none focus:border-[#1C1B19]"
                               >
-                                <option value="confirmed">주문 확정</option>
+                                <option value="confirmed">결제완료</option>
+                                <option value="preparing">상품준비중</option>
+                                <option value="cancel_requested">취소 요청중</option>
                                 <option value="shipped">배송중</option>
                                 <option value="delivered">배송 완료</option>
+                                <option value="return_requested">교환/반품 신청</option>
                                 <option value="cancelled">주문 취소</option>
                               </select>
                             </label>
@@ -1253,7 +1408,18 @@ export function AdminPage({
                               />
                             </label>
                           </div>
-                          <div className="flex justify-end">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            {canRefund ? (
+                              <button
+                                type="button"
+                                onClick={() => openCancelModal(order)}
+                                className="px-3 h-9 border border-[#E7C2B8] bg-[#FDF4F2] text-xs font-medium text-[#9A4329] hover:bg-[#F9E4DF] cursor-pointer"
+                              >
+                                결제 취소(강제 환불)
+                              </button>
+                            ) : (
+                              <span />
+                            )}
                             <button
                               type="button"
                               disabled={savingOrderId === order.id}
@@ -1348,8 +1514,10 @@ export function AdminPage({
                 const buyer = getOrderBuyerInfo(order);
                 const providerLabel =
                   PAYMENT_PROVIDER_LABEL[order.paymentProvider ?? 'legacy'] ?? '기존';
-                const canCancel = pMeta.filterKey === 'paid';
-                const confirming = confirmCancelPaymentId === order.id;
+                const canCancel = isOrderRefundable(order);
+                const refundedAmount = Math.max(0, order.refundedAmount ?? 0);
+                const isPartiallyRefunded =
+                  refundedAmount > 0 && refundedAmount < order.totalAmount;
 
                 return (
                   <div key={order.id} className="p-5 flex flex-wrap items-start justify-between gap-4 text-xs">
@@ -1361,6 +1529,11 @@ export function AdminPage({
                         <span className={`px-2 py-0.5 border text-[11px] ${pMeta.className}`}>
                           {pMeta.label}
                         </span>
+                        {isPartiallyRefunded && (
+                          <span className="px-2 py-0.5 border border-[#E7C2B8] bg-[#FDF4F2] text-[11px] text-[#9A4329] tabular-nums">
+                            부분 환불 {refundedAmount.toLocaleString()}원
+                          </span>
+                        )}
                         <span className="px-1.5 py-0.5 bg-[#FAF9F6] border border-[#D9D2C7] text-[10px] text-[#57524C]">
                           {providerLabel}
                         </span>
@@ -1378,6 +1551,12 @@ export function AdminPage({
                       <p className="text-[11px] text-[#756F67] truncate">
                         {order.itemsSummary}
                       </p>
+
+                      {order.requestReason && (
+                        <p className="text-[11px] text-[#9A4329] bg-[#FDF4F2] border border-[#E7C2B8] px-2.5 py-1 inline-block">
+                          사유: {order.requestReason}
+                        </p>
+                      )}
 
                       {order.paymentKey && (
                         <div className="flex items-center gap-1.5 text-[11px] text-[#756F67] pt-0.5">
@@ -1401,6 +1580,11 @@ export function AdminPage({
                         <p className="text-sm font-semibold text-[#1C1B19]">
                           {order.totalAmount.toLocaleString()}원
                         </p>
+                        {isPartiallyRefunded && (
+                          <p className="text-[11px] text-[#9A4329]">
+                            실결제 잔액 {Math.max(0, order.totalAmount - refundedAmount).toLocaleString()}원
+                          </p>
+                        )}
                         <p className="text-[11px] text-[#756F67]">
                           상품 {order.subtotal.toLocaleString()}원
                           {order.discountWon > 0 ? ` · 할인 -${order.discountWon.toLocaleString()}원` : ''}
@@ -1411,33 +1595,13 @@ export function AdminPage({
                       </div>
 
                       {canCancel && (
-                        confirming ? (
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={cancellingPaymentId === order.id}
-                              onClick={() => void handleCancelPayment(order)}
-                              className="px-2.5 h-7 bg-[#9A4329] text-white text-[11px] font-medium hover:bg-[#823620] disabled:opacity-50 cursor-pointer"
-                            >
-                              {cancellingPaymentId === order.id ? '취소 중...' : '취소 확정'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirmCancelPaymentId(null)}
-                              className="px-2.5 h-7 border border-[#D4CCC0] text-[11px] text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
-                            >
-                              닫기
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmCancelPaymentId(order.id)}
-                            className="px-3 h-7 border border-[#D4CCC0] text-[11px] font-medium text-[#57524C] hover:text-[#9A4329] hover:border-[#E7C2B8] cursor-pointer"
-                          >
-                            결제 취소
-                          </button>
-                        )
+                        <button
+                          type="button"
+                          onClick={() => openCancelModal(order)}
+                          className="px-3 h-7 border border-[#E7C2B8] bg-[#FDF4F2] text-[11px] font-medium text-[#9A4329] hover:bg-[#F9E4DF] cursor-pointer"
+                        >
+                          결제 취소(강제 환불)
+                        </button>
                       )}
                     </div>
                   </div>
@@ -2538,6 +2702,175 @@ export function AdminPage({
           )}
         </div>
       )}
+
+      {/* Admin Forced Cancel / Partial Refund Safety Confirmation Modal */}
+      {cancelModalOrder && (() => {
+        const target = cancelModalOrder;
+        const buyer = getOrderBuyerInfo(target);
+        const isTossOrder = Boolean(target.paymentProvider === 'toss' && target.paymentKey);
+        const alreadyRefunded = Math.max(0, target.refundedAmount ?? 0);
+        const remaining = Math.max(0, target.totalAmount - alreadyRefunded);
+        const numericAmount = Math.trunc(Number(cancelModalAmount.replace(/,/g, '').trim()));
+        const isValidAmount =
+          !isTossOrder ||
+          (Number.isFinite(numericAmount) && numericAmount > 0 && numericAmount <= remaining);
+        const isPartialPreview = isTossOrder && isValidAmount && numericAmount < remaining;
+        const displayCancelAmount = isTossOrder
+          ? Number.isFinite(numericAmount) && numericAmount > 0
+            ? numericAmount
+            : 0
+          : remaining;
+        const isBusy = cancellingPaymentId === target.id;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="admin-cancel-modal-title"
+          >
+            <button
+              type="button"
+              onClick={closeCancelModal}
+              aria-label="취소 확인 창 닫기"
+              className="fixed inset-0 bg-black/45 cursor-pointer"
+            />
+            <form
+              onSubmit={(e) => void handleConfirmForcedCancel(e)}
+              className="relative z-10 w-full max-w-md bg-white border border-[#E5DFD5] p-6 space-y-5 text-xs"
+            >
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#EAE4DB]">
+                <div>
+                  <h2 id="admin-cancel-modal-title" className="text-base font-semibold text-[#1C1B19]">
+                    정말 결제를 취소하시겠습니까?
+                  </h2>
+                  <p className="text-[11px] text-[#9A4329] mt-1">
+                    {isTossOrder
+                      ? '실행 즉시 토스페이먼츠 취소 API가 호출되어 환불 처리됩니다.'
+                      : '실행 시 주문이 취소되며 사용/적립 포인트가 복구됩니다.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeCancelModal}
+                  aria-label="닫기"
+                  className="p-1 text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="bg-[#FAF9F6] border border-[#EAE4DB] p-3.5 space-y-1.5 tabular-nums">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#756F67]">주문번호</span>
+                  <span className="font-medium text-[#1C1B19]">{target.orderNumber}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#756F67]">주문자</span>
+                  <span className="text-[#1C1B19]">{buyer.label}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#756F67]">결제 수단</span>
+                  <span className="text-[#1C1B19]">
+                    {target.paymentMethod ||
+                      (target.paymentProvider === 'points_only' ? '포인트 전액 결제' : '기존 주문')}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 pt-1.5 border-t border-[#E5DFD5]">
+                  <span className="text-[#756F67]">원 결제 금액</span>
+                  <span className="text-[#1C1B19]">{target.totalAmount.toLocaleString()}원</span>
+                </div>
+                {alreadyRefunded > 0 && (
+                  <div className="flex justify-between gap-2 text-[#9A4329]">
+                    <span>기 환불 금액</span>
+                    <span>-{alreadyRefunded.toLocaleString()}원</span>
+                  </div>
+                )}
+                <div className="flex justify-between gap-2 font-semibold text-[#1C1B19]">
+                  <span>잔여 환불 가능 금액</span>
+                  <span>{remaining.toLocaleString()}원</span>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <label className="block space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-[#1C1B19]">
+                      취소 금액 (원)
+                    </span>
+                    {isTossOrder && (
+                      <button
+                        type="button"
+                        onClick={() => setCancelModalAmount(String(remaining))}
+                        className="text-[11px] text-[#9A4329] hover:underline cursor-pointer"
+                      >
+                        전액 입력 ({remaining.toLocaleString()}원)
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="number"
+                    min={1}
+                    max={remaining}
+                    step={1}
+                    disabled={!isTossOrder || isBusy}
+                    value={isTossOrder ? cancelModalAmount : String(remaining)}
+                    onChange={(e) => setCancelModalAmount(e.target.value)}
+                    className="w-full h-9 px-3 bg-white border border-[#D4CCC0] text-sm font-medium tabular-nums outline-none focus:border-[#1C1B19] disabled:bg-[#F4F1EA] disabled:text-[#57524C]"
+                  />
+                  <p className="text-[11px] text-[#756F67] tabular-nums">
+                    {!isTossOrder
+                      ? '포인트 전액 결제/기존 주문은 전액 취소만 지원합니다.'
+                      : isPartialPreview
+                        ? `부분 취소 예정 (취소 후 잔여 결제액: ${(remaining - numericAmount).toLocaleString()}원)`
+                        : `취소 금액: ${displayCancelAmount.toLocaleString()}원 (전액 취소)`}
+                  </p>
+                </label>
+
+                <label className="block space-y-1.5">
+                  <span className="text-[11px] font-medium text-[#1C1B19]">취소 사유 *</span>
+                  <input
+                    type="text"
+                    maxLength={200}
+                    required
+                    disabled={isBusy}
+                    value={cancelModalReason}
+                    onChange={(e) => setCancelModalReason(e.target.value)}
+                    placeholder="예: 고객 반품 회수 확인 / 품절로 인한 판매자 직권 취소"
+                    className="w-full h-9 px-3 bg-white border border-[#D4CCC0] text-xs outline-none focus:border-[#1C1B19]"
+                  />
+                </label>
+              </div>
+
+              {cancelModalError && (
+                <p className="text-xs text-[#9A4329] bg-[#FDF4F2] border border-[#E7C2B8] p-2.5">
+                  {cancelModalError}
+                </p>
+              )}
+
+              <div className="pt-2 border-t border-[#EAE4DB] flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={closeCancelModal}
+                  className="px-4 h-9 border border-[#D4CCC0] bg-white text-xs font-medium text-[#57524C] hover:text-[#1C1B19] disabled:opacity-50 cursor-pointer"
+                >
+                  닫기
+                </button>
+                <button
+                  type="submit"
+                  disabled={isBusy || !isValidAmount}
+                  className="px-4 h-9 bg-[#9A4329] text-white text-xs font-medium hover:bg-[#823620] disabled:opacity-50 tabular-nums cursor-pointer"
+                >
+                  {isBusy
+                    ? '결제 취소 처리 중...'
+                    : `결제 취소 실행 (${displayCancelAmount.toLocaleString()}원)`}
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
     </section>
   );
 }

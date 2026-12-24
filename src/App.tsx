@@ -28,6 +28,7 @@ import { getBadgeStyleClass, hasRecommendedBadge, parseBadges } from './lib/badg
 import {
   cancelOrderWithPayment,
   createPendingOrder,
+  requestOrderAction,
   savePendingOrderSource,
 } from './lib/paymentService';
 import { applyRouteSeo } from './lib/seo';
@@ -1761,6 +1762,16 @@ export default function App() {
             await cancelMemberOrder(orderId);
           }
           await refreshMemberData(authUser);
+          showToast('주문이 취소되었으며 환불 처리가 완료되었습니다.');
+        }}
+        onRequestOrderAction={async (orderId, action, reason) => {
+          await requestOrderAction(orderId, action, reason);
+          await refreshMemberData(authUser);
+          showToast(
+            action === 'cancel_request'
+              ? '취소 요청이 접수되었습니다. 관리자 확인 후 처리됩니다.'
+              : '교환/반품 신청이 접수되었습니다. 검수 확인 후 환불됩니다.',
+          );
         }}
         onLogout={handleLogout}
         onGoLogin={() => navigate('/login')}
