@@ -1004,13 +1004,13 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
               </form>
             )
           ) : isSignup ? (
-            <form onSubmit={handleSignupSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-8 items-start">
+            <form onSubmit={handleSignupSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-8 items-stretch">
               {/* 좌측: 1. 회원약관 동의 */}
-              <div className="lg:col-span-5 lg:sticky lg:top-8 space-y-3">
+              <div className="lg:col-span-5 flex flex-col h-full gap-3">
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#756F67]">
                   01. 약관 동의
                 </p>
-                <div className="border border-[#EAE4DB] bg-[#FAF9F6] p-4 sm:p-5 space-y-3.5">
+                <div className="flex-1 border border-[#EAE4DB] bg-[#FAF9F6] p-4 sm:p-5 flex flex-col gap-3.5">
                   <label className="flex items-center gap-2.5 text-sm font-semibold text-[#1C1B19] pb-2.5 border-b border-[#EAE4DB] cursor-pointer">
                     <input
                       type="checkbox"
@@ -1104,12 +1104,14 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
                   </div>
                 </div>
 
-                {socialLoginBlock}
-                {guestBrowseBlock}
+                <div className="mt-auto">
+                  {socialLoginBlock}
+                  {guestBrowseBlock}
+                </div>
               </div>
 
               {/* 우측: 2. 회원 정보 입력 */}
-              <div className="lg:col-span-7 space-y-5 lg:border-l lg:border-[#EAE4DB] lg:pl-8">
+              <div className="lg:col-span-7 flex flex-col h-full gap-5 lg:border-l lg:border-[#EAE4DB] lg:pl-8">
                 <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#756F67]">
                   02. 회원 정보 입력
                 </p>
@@ -1294,26 +1296,28 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
                 </div>
               </div>
 
-              {message && (
-                <p
-                  role="status"
-                  className={`text-xs leading-relaxed p-3 border ${
-                    isError
-                      ? 'bg-[#FDF4F2] border-[#E7C2B8] text-[#9A4329]'
-                      : 'bg-[#F5F7F2] border-[#D4DEC9] text-[#2F4B26]'
-                  }`}
-                >
-                  {message}
-                </p>
-              )}
+              <div className="mt-auto space-y-3 pt-1">
+                {message && (
+                  <p
+                    role="status"
+                    className={`text-xs leading-relaxed p-3 border ${
+                      isError
+                        ? 'bg-[#FDF4F2] border-[#E7C2B8] text-[#9A4329]'
+                        : 'bg-[#F5F7F2] border-[#D4DEC9] text-[#2F4B26]'
+                    }`}
+                  >
+                    {message}
+                  </p>
+                )}
 
-              <button
-                type="submit"
-                disabled={busy || isUnder14Blocked}
-                className="w-full py-3 px-4 bg-[#9A4329] text-white text-sm font-medium hover:bg-[#823620] transition-colors disabled:opacity-50 cursor-pointer"
-              >
-                {busy ? '가입 처리 중...' : '회원가입 완료'}
-              </button>
+                <button
+                  type="submit"
+                  disabled={busy || isUnder14Blocked}
+                  className="w-full py-3 px-4 bg-[#9A4329] text-white text-sm font-medium hover:bg-[#823620] transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  {busy ? '가입 처리 중...' : '회원가입 완료'}
+                </button>
+              </div>
               </div>
             </form>
           ) : (
