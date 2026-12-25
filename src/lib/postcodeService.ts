@@ -23,15 +23,23 @@ interface DaumPostcodeConstructor {
 
 declare global {
   interface Window {
+    kakao?: {
+      Postcode?: DaumPostcodeConstructor;
+    };
     daum?: {
       Postcode?: DaumPostcodeConstructor;
     };
   }
 }
 
-const DAUM_POSTCODE_SCRIPT_URL =
-  'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
-const SCRIPT_ID = 'daum-postcode-sdk';
+const KAKAO_POSTCODE_SCRIPT_URL =
+  'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+const SCRIPT_ID = 'kakao-postcode-sdk';
+
+export function getPostcodeConstructor(): DaumPostcodeConstructor | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return window.kakao?.Postcode ?? window.daum?.Postcode;
+}
 
 let loadPromise: Promise<void> | null = null;
 
@@ -40,7 +48,7 @@ export function loadDaumPostcodeScript(): Promise<void> {
     return Promise.reject(new Error('브라우저 환경에서만 주소 검색을 사용할 수 있습니다.'));
   }
 
-  if (window.daum?.Postcode) {
+  if (getPostcodeConstructor()) {
     return Promise.resolve();
   }
 
@@ -51,7 +59,7 @@ export function loadDaumPostcodeScript(): Promise<void> {
   loadPromise = new Promise<void>((resolve, reject) => {
     const existing = document.getElementById(SCRIPT_ID) as HTMLScriptElement | null;
     if (existing) {
-      if (window.daum?.Postcode) {
+      if (getPostcodeConstructor()) {
         resolve();
         return;
       }
@@ -69,7 +77,7 @@ export function loadDaumPostcodeScript(): Promise<void> {
 
     const script = document.createElement('script');
     script.id = SCRIPT_ID;
-    script.src = DAUM_POSTCODE_SCRIPT_URL;
+    script.src = KAKAO_POSTCODE_SCRIPT_URL;
     script.async = true;
 
     const timeoutId = window.setTimeout(() => {
@@ -79,7 +87,7 @@ export function loadDaumPostcodeScript(): Promise<void> {
 
     script.onload = () => {
       window.clearTimeout(timeoutId);
-      if (window.daum?.Postcode) {
+      if (getPostcodeConstructor()) {
         resolve();
       } else {
         loadPromise = null;

@@ -9,7 +9,11 @@ import {
   updateMemberContactEmail,
 } from '../lib/memberService';
 import { isTossPaymentsConfigured } from '../lib/paymentService';
-import { formatDaumPostcodeAddress, loadDaumPostcodeScript } from '../lib/postcodeService';
+import {
+  formatDaumPostcodeAddress,
+  getPostcodeConstructor,
+  loadDaumPostcodeScript,
+} from '../lib/postcodeService';
 import {
   DELAY_INTEREST_RATE_PERCENT,
   getRefundDeadlineInfo,
@@ -1511,9 +1515,10 @@ export function ShippingModal({
       container.innerHTML = '';
       try {
         await loadDaumPostcodeScript();
-        if (cancelled || !window.daum?.Postcode || !postcodeContainerRef.current) return;
+        const PostcodeCtor = getPostcodeConstructor();
+        if (cancelled || !PostcodeCtor || !postcodeContainerRef.current) return;
 
-        new window.daum.Postcode({
+        new PostcodeCtor({
           width: '100%',
           height: '100%',
           maxSuggestItems: 5,
