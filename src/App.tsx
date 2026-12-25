@@ -1031,13 +1031,22 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => navigate('/login')}
-                className="px-3 h-8 text-xs font-medium text-[#1C1B19] border border-[#D4CCC0] hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                로그인
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => navigate('/login')}
+                  className="px-3 h-8 text-xs font-medium text-[#1C1B19] border border-[#D4CCC0] hover:bg-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  로그인
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/signup')}
+                  className="hidden sm:inline-flex items-center px-3 h-8 text-xs font-medium bg-[#9A4329] text-white hover:bg-[#823620] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  회원가입
+                </button>
+              </div>
             )}
 
             <button
@@ -1080,6 +1089,24 @@ export default function App() {
                 {navItem.label}
               </button>
             ))}
+            {!authUser && (
+              <div className="mt-2 pt-2 border-t border-[#EAE4DB] grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('/login')}
+                  className="py-2.5 text-center text-xs font-medium text-[#1C1B19] border border-[#D4CCC0] hover:bg-[#FAF9F6] cursor-pointer"
+                >
+                  로그인
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/signup')}
+                  className="py-2.5 text-center text-xs font-medium bg-[#9A4329] text-white hover:bg-[#823620] cursor-pointer"
+                >
+                  회원가입
+                </button>
+              </div>
+            )}
           </div>
         )}
       </header>

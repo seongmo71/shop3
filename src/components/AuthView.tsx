@@ -699,9 +699,89 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
     }
   };
 
+  const socialLoginBlock = (
+    <>
+      <div className={`relative ${isSignup ? 'my-5' : 'my-6'}`}>
+        <div className="absolute inset-0 flex items-center">
+          <div className="w-full border-t border-[#EAE4DB]" />
+        </div>
+        <div className="relative flex justify-center text-xs">
+          <span className="bg-white px-3 text-[#756F67]">또는 소셜 로그인</span>
+        </div>
+      </div>
+
+      {isSignup && (
+        <p className="mb-3 text-[11px] text-[#57524C] bg-[#FAF9F6] border border-[#EAE4DB] px-3 py-2 leading-relaxed">
+          Google·네이버 간편 로그인 가입 시에도 <strong>만 14세 이상 확인</strong>이 필수로 진행됩니다.
+        </p>
+      )}
+
+      <div className="space-y-2.5">
+        <div className="w-full">
+          <div
+            ref={googleButtonRef}
+            className={`w-full flex justify-center min-h-[40px] ${
+              busy ? 'opacity-50 pointer-events-none' : ''
+            } ${googleBtnState === 'ready' ? '' : 'hidden'}`}
+          />
+          {googleBtnState !== 'ready' && (
+            <button
+              type="button"
+              disabled={busy || googleBtnState === 'loading'}
+              onClick={handleGoogleFallbackClick}
+              className="w-full py-3 px-4 border border-[#1C1B19] bg-white text-[#1C1B19] text-sm font-medium hover:bg-[#FAF9F6] transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
+            >
+              <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
+                />
+              </svg>
+              {googleBtnState === 'loading'
+                ? 'Google 로그인 준비 중...'
+                : 'Google 계정으로 계속하기 (다시 시도)'}
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={handleNaverSignIn}
+          className="w-full py-3 px-4 bg-[#03C75A] text-white text-sm font-medium hover:bg-[#02b350] transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
+        >
+          <span className="font-extrabold text-[15px] leading-none" aria-hidden="true">
+            N
+          </span>
+          네이버 계정으로 계속하기
+        </button>
+      </div>
+
+      {socialError && (
+        <p
+          role="alert"
+          className="mt-3 text-xs leading-relaxed p-3 border bg-[#FDF4F2] border-[#E7C2B8] text-[#9A4329]"
+        >
+          {socialError}
+        </p>
+      )}
+    </>
+  );
+
+  const guestBrowseBlock = (
+    <div className={`${isSignup ? 'mt-5 pt-4' : 'mt-6 pt-5'} border-t border-[#EAE4DB] text-center`}>
+      <button
+        type="button"
+        onClick={() => onNavigate('/')}
+        className="text-xs text-[#756F67] hover:text-[#1C1B19] underline underline-offset-4 cursor-pointer"
+      >
+        비회원으로 둘러보기
+      </button>
+    </div>
+  );
+
   return (
     <main className="min-h-screen bg-[#FAF9F6] text-[#1C1B19] flex flex-col justify-center py-12 px-4 sm:px-6">
-      <div className={`${isSignup ? 'max-w-lg' : 'max-w-md'} w-full mx-auto`}>
+      <div className={`${isSignup ? 'max-w-5xl' : 'max-w-md'} w-full mx-auto`}>
         <button
           type="button"
           onClick={() => onNavigate('/')}
@@ -924,101 +1004,115 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
               </form>
             )
           ) : isSignup ? (
-            <form onSubmit={handleSignupSubmit} className="space-y-5">
-              {/* 1. 회원약관 동의 */}
-              <div className="border border-[#EAE4DB] bg-[#FAF9F6] p-4 space-y-3">
-                <label className="flex items-center gap-2.5 text-sm font-semibold text-[#1C1B19] pb-2.5 border-b border-[#EAE4DB] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={allAgreed}
-                    onChange={(e) => handleToggleAllTerms(e.target.checked)}
-                    className="w-4 h-4 accent-[#9A4329]"
-                  />
-                  <span>회원약관 전체 동의</span>
-                </label>
-
-                <div className="space-y-2 text-xs">
-                  <label className="flex items-start gap-2 text-[#1C1B19] bg-white border border-[#E5DFD5] p-2.5 cursor-pointer">
+            <form onSubmit={handleSignupSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-8 items-start">
+              {/* 좌측: 1. 회원약관 동의 */}
+              <div className="lg:col-span-5 lg:sticky lg:top-8 space-y-3">
+                <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#756F67]">
+                  01. 약관 동의
+                </p>
+                <div className="border border-[#EAE4DB] bg-[#FAF9F6] p-4 sm:p-5 space-y-3.5">
+                  <label className="flex items-center gap-2.5 text-sm font-semibold text-[#1C1B19] pb-2.5 border-b border-[#EAE4DB] cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={agreeAge14}
-                      onChange={(e) => setAgreeAge14(e.target.checked)}
-                      className="w-3.5 h-3.5 mt-0.5 accent-[#9A4329] shrink-0"
+                      checked={allAgreed}
+                      onChange={(e) => handleToggleAllTerms(e.target.checked)}
+                      className="w-4 h-4 accent-[#9A4329]"
                     />
-                    <span className="leading-relaxed">
-                      <strong className="text-[#9A4329]">[필수]</strong> 만 14세 이상입니다.{' '}
-                      <span className="text-[#756F67] block text-[11px]">
-                        개인정보 보호법 제22조의2에 따라 만 14세 미만 아동은 회원가입이 제한됩니다.
+                    <span>회원약관 전체 동의</span>
+                  </label>
+
+                  <div className="space-y-2.5 text-xs">
+                    <label className="flex items-start gap-2 text-[#1C1B19] bg-white border border-[#E5DFD5] p-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={agreeAge14}
+                        onChange={(e) => setAgreeAge14(e.target.checked)}
+                        className="w-3.5 h-3.5 mt-0.5 accent-[#9A4329] shrink-0"
+                      />
+                      <span className="leading-relaxed">
+                        <strong className="text-[#9A4329]">[필수]</strong> 만 14세 이상입니다.{' '}
+                        <span className="text-[#756F67] block text-[11px]">
+                          개인정보 보호법 제22조의2에 따라 만 14세 미만 아동은 회원가입이 제한됩니다.
+                        </span>
                       </span>
-                    </span>
-                  </label>
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="flex items-center gap-2 text-[#3F3B36] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={agreeService}
-                          onChange={(e) => setAgreeService(e.target.checked)}
-                          className="w-3.5 h-3.5 accent-[#9A4329]"
-                        />
-                        <span>
-                          <strong className="text-[#9A4329]">[필수]</strong> 이용약관 동의
-                        </span>
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => setShowServiceTerms((prev) => !prev)}
-                        className="text-[11px] text-[#756F67] hover:text-[#1C1B19] inline-flex items-center gap-0.5 cursor-pointer"
-                      >
-                        보기 {showServiceTerms ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                      </button>
-                    </div>
-                    {showServiceTerms && (
-                      <div className="mt-2 p-3 bg-white border border-[#EAE4DB] text-[11px] text-[#57524C] leading-relaxed whitespace-pre-line max-h-36 overflow-y-auto">
-                        {SERVICE_TERMS_SUMMARY}
+                    </label>
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 text-[#3F3B36] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={agreeService}
+                            onChange={(e) => setAgreeService(e.target.checked)}
+                            className="w-3.5 h-3.5 accent-[#9A4329]"
+                          />
+                          <span>
+                            <strong className="text-[#9A4329]">[필수]</strong> 이용약관 동의
+                          </span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowServiceTerms((prev) => !prev)}
+                          className="text-[11px] text-[#756F67] hover:text-[#1C1B19] inline-flex items-center gap-0.5 cursor-pointer"
+                        >
+                          보기 {showServiceTerms ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                        </button>
                       </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="flex items-center gap-2 text-[#3F3B36] cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={agreePrivacy}
-                          onChange={(e) => setAgreePrivacy(e.target.checked)}
-                          className="w-3.5 h-3.5 accent-[#9A4329]"
-                        />
-                        <span>
-                          <strong className="text-[#9A4329]">[필수]</strong> 개인정보 수집·이용 동의
-                        </span>
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => setShowPrivacyTerms((prev) => !prev)}
-                        className="text-[11px] text-[#756F67] hover:text-[#1C1B19] inline-flex items-center gap-0.5 cursor-pointer"
-                      >
-                        보기 {showPrivacyTerms ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                      </button>
+                      {showServiceTerms && (
+                        <div className="mt-2 p-3 bg-white border border-[#EAE4DB] text-[11px] text-[#57524C] leading-relaxed whitespace-pre-line max-h-52 overflow-y-auto">
+                          {SERVICE_TERMS_SUMMARY}
+                        </div>
+                      )}
                     </div>
-                    {showPrivacyTerms && (
-                      <div className="mt-2 p-3 bg-white border border-[#EAE4DB] text-[11px] text-[#57524C] leading-relaxed whitespace-pre-line max-h-36 overflow-y-auto">
-                        {PRIVACY_TERMS_SUMMARY}
-                      </div>
-                    )}
-                  </div>
 
-                  <label className="flex items-center gap-2 text-[#57524C] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={agreeMarketing}
-                      onChange={(e) => setAgreeMarketing(e.target.checked)}
-                      className="w-3.5 h-3.5 accent-[#9A4329]"
-                    />
-                    <span>[선택] 혜택·이벤트 안내 수신 동의</span>
-                  </label>
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 text-[#3F3B36] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={agreePrivacy}
+                            onChange={(e) => setAgreePrivacy(e.target.checked)}
+                            className="w-3.5 h-3.5 accent-[#9A4329]"
+                          />
+                          <span>
+                            <strong className="text-[#9A4329]">[필수]</strong> 개인정보 수집·이용 동의
+                          </span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowPrivacyTerms((prev) => !prev)}
+                          className="text-[11px] text-[#756F67] hover:text-[#1C1B19] inline-flex items-center gap-0.5 cursor-pointer"
+                        >
+                          보기 {showPrivacyTerms ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                        </button>
+                      </div>
+                      {showPrivacyTerms && (
+                        <div className="mt-2 p-3 bg-white border border-[#EAE4DB] text-[11px] text-[#57524C] leading-relaxed whitespace-pre-line max-h-52 overflow-y-auto">
+                          {PRIVACY_TERMS_SUMMARY}
+                        </div>
+                      )}
+                    </div>
+
+                    <label className="flex items-center gap-2 text-[#57524C] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={agreeMarketing}
+                        onChange={(e) => setAgreeMarketing(e.target.checked)}
+                        className="w-3.5 h-3.5 accent-[#9A4329]"
+                      />
+                      <span>[선택] 혜택·이벤트 안내 수신 동의</span>
+                    </label>
+                  </div>
                 </div>
+
+                {socialLoginBlock}
+                {guestBrowseBlock}
               </div>
+
+              {/* 우측: 2. 회원 정보 입력 */}
+              <div className="lg:col-span-7 space-y-5 lg:border-l lg:border-[#EAE4DB] lg:pl-8">
+                <p className="text-xs font-semibold tracking-[0.08em] uppercase text-[#756F67]">
+                  02. 회원 정보 입력
+                </p>
 
               {/* 2. 아이디 */}
               <div className="space-y-1.5">
@@ -1220,6 +1314,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
               >
                 {busy ? '가입 처리 중...' : '회원가입 완료'}
               </button>
+              </div>
             </form>
           ) : (
             <form onSubmit={handleLoginSubmit} className="space-y-4">
@@ -1294,83 +1389,9 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
             </form>
           )}
 
-          {!isReset && (
-            <>
-              <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-[#EAE4DB]" />
-            </div>
-            <div className="relative flex justify-center text-xs">
-              <span className="bg-white px-3 text-[#756F67]">또는 소셜 로그인</span>
-            </div>
-          </div>
+          {!isReset && !isSignup && socialLoginBlock}
 
-          {isSignup && (
-            <p className="mb-3 text-[11px] text-[#57524C] bg-[#FAF9F6] border border-[#EAE4DB] px-3 py-2 leading-relaxed">
-              Google·네이버 간편 로그인 가입 시에도 <strong>만 14세 이상 확인</strong>이 필수로 진행됩니다.
-            </p>
-          )}
-
-          <div className="space-y-2.5">
-            <div className="w-full">
-              <div
-                ref={googleButtonRef}
-                className={`w-full flex justify-center min-h-[40px] ${
-                  busy ? 'opacity-50 pointer-events-none' : ''
-                } ${googleBtnState === 'ready' ? '' : 'hidden'}`}
-              />
-              {googleBtnState !== 'ready' && (
-                <button
-                  type="button"
-                  disabled={busy || googleBtnState === 'loading'}
-                  onClick={handleGoogleFallbackClick}
-                  className="w-full py-3 px-4 border border-[#1C1B19] bg-white text-[#1C1B19] text-sm font-medium hover:bg-[#FAF9F6] transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
-                >
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      fill="currentColor"
-                      d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
-                    />
-                  </svg>
-                  {googleBtnState === 'loading'
-                    ? 'Google 로그인 준비 중...'
-                    : 'Google 계정으로 계속하기 (다시 시도)'}
-                </button>
-              )}
-            </div>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleNaverSignIn}
-              className="w-full py-3 px-4 bg-[#03C75A] text-white text-sm font-medium hover:bg-[#02b350] transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 cursor-pointer"
-            >
-              <span className="font-extrabold text-[15px] leading-none" aria-hidden="true">
-                N
-              </span>
-              네이버 계정으로 계속하기
-            </button>
-          </div>
-
-          {socialError && (
-            <p
-              role="alert"
-              className="mt-3 text-xs leading-relaxed p-3 border bg-[#FDF4F2] border-[#E7C2B8] text-[#9A4329]"
-            >
-              {socialError}
-            </p>
-          )}
-            </>
-          )}
-
-          <div className="mt-6 pt-5 border-t border-[#EAE4DB] text-center">
-            <button
-              type="button"
-              onClick={() => onNavigate('/')}
-              className="text-xs text-[#756F67] hover:text-[#1C1B19] underline underline-offset-4 cursor-pointer"
-            >
-              비회원으로 둘러보기
-            </button>
-          </div>
+          {!isSignup && guestBrowseBlock}
         </div>
       </div>
     </main>
