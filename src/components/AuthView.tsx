@@ -12,11 +12,11 @@ import {
   sanitizePhone,
 } from '../lib/authUtils';
 import { createGoogleNoncePair, loadGoogleIdentityScript } from '../lib/googleAuth';
-import { checkUsernameAvailable, ensureMemberAccount } from '../lib/memberService';
+import { checkRejoinAllowed, checkUsernameAvailable, ensureMemberAccount } from '../lib/memberService';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 interface AuthViewProps {
-  mode: 'login' | 'signup';
+  mode: 'login' | 'signup' | 'reset';
   currentUser: User | null;
   onNavigate: (path: string) => void;
   onRefreshMember: () => Promise<void>;
@@ -67,31 +67,47 @@ function consumePostLoginPath(): string {
 }
 
 const SERVICE_TERMS_SUMMARY = `제1조 (목적)
-본 약관은 멍득템(이하 "쇼핑몰")이 제공하는 온라인 쇼핑몰 서비스의 이용 조건과 절차, 회원과 쇼핑몰의 권리·의무 및 책임 사항을 규정합니다.
+본 약관은 멍 득템(이하 "쇼핑몰")이 제공하는 온라인 쇼핑몰 서비스의 이용 조건과 절차, 회원과 쇼핑몰의 권리·의무 및 책임 사항을 규정합니다.
 
 제2조 (회원가입 및 계정 관리)
-회원은 쇼핑몰이 정한 양식에 따라 아이디, 이름, 비밀번호, 이메일, 전화번호를 정확히 입력하고 약관에 동의함으로써 회원가입을 신청합니다. 회원은 자신의 아이디와 비밀번호를 안전하게 관리할 책임이 있습니다.
+회원은 쇼핑몰이 정한 절차(일반·소셜 로그인 공통)에 따라 회원가입을 신청하며, 타인 정보 도용이나 부정 이용은 금지됩니다.
 
-제3조 (주문·배송·적립금)
-신규 가입 시 3,000P 적립 혜택이 제공되며, 적립금 및 주문·배송·교환·환불은 쇼핑몰 운영 정책에 따릅니다.
+제3조 (어뷰징·부정 이용 계정 제재)
+어뷰징 또는 불법·부정 이용이 확인된 경우, 쇼핑몰은 즉시 해당 계정을 임시 정지하고 이메일을 통한 소명 절차를 진행한 뒤 최종 조치합니다.
 
-제4조 (서비스 이용 제한)
-타인의 정보를 도용하거나 서비스 운영을 방해하는 경우 이용이 제한될 수 있습니다.`;
+제4조 (회원 탈퇴 및 재가입 제한)
+진행 중인 주문·취소·반품 건이 모두 완료된 후 탈퇴할 수 있으며, 탈퇴 시 보유 포인트는 소멸됩니다. 탈퇴 후 동일 이메일 또는 소셜 계정으로 90일간 재가입이 제한됩니다. (소셜 로그인 동일 적용)`;
 
 const PRIVACY_TERMS_SUMMARY = `1. 수집 항목
-- 필수: 아이디, 이름, 비밀번호(암호화 저장), 이메일, 휴대전화번호
+- 필수: 아이디(또는 소셜 식별자), 이름, 비밀번호(해시 암호화 저장), 이메일, 휴대전화번호
 
 2. 수집 및 이용 목적
 - 회원 식별 및 로그인, 주문·결제·배송 안내, 고객 문의 응대, 적립금 및 멤버십 혜택 관리
 
-3. 보유 및 이용 기간
-- 회원 탈퇴 시까지 보관하며, 관계 법령에 따라 보존이 필요한 주문·결제 기록은 해당 법정 기간 동안 보관 후 파기합니다.
+3. 보유·이용 기간 및 파기
+- 회원 탈퇴 시 개인정보는 지체 없이 익명화·소프트 딜리트 처리하며, 전자상거래법에 따른 계약·결제·재화 공급 기록은 5년간 분리 보관 후 파기합니다.
+- 부정 재가입 방지를 위해 탈퇴 계정의 해시값(원문 미보관)을 90일간 보관 후 파기합니다.
 
-4. 동의 거부 권리
-- 필수 항목 수집에 동의하지 않을 경우 회원가입 및 주문 서비스 이용이 제한됩니다.`;
+4. 처리 위탁 및 소셜 로그인
+- 원활한 서비스 운영을 위해 Supabase(인증·DB), 토스페이먼츠(결제), Cloudflare(호스팅·보안)에 업무를 위탁하며, Google·네이버 간편 로그인 이용 시에도 동일 기준이 적용됩니다.`;
+
+function formatBlockedDate(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' });
+}
+
+function hasRecoveryTokenInUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  const hash = window.location.hash || '';
+  const search = window.location.search || '';
+  return hash.includes('type=recovery') || search.includes('type=recovery');
+}
 
 export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: AuthViewProps) {
   const isSignup = mode === 'signup';
+  const isReset = mode === 'reset';
 
   // 로그인 입력 상태
   const [loginId, setLoginId] = useState('');
@@ -116,6 +132,14 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
   const [contactEmail, setContactEmail] = useState('');
   const [phone, setPhone] = useState('');
 
+  // 비밀번호 재설정 상태
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetEmailSent, setResetEmailSent] = useState(false);
+  const [isRecoveryMode, setIsRecoveryMode] = useState<boolean>(() => hasRecoveryTokenInUrl());
+  const [newPassword, setNewPassword] = useState('');
+  const [newPasswordConfirm, setNewPasswordConfirm] = useState('');
+  const [resetComplete, setResetComplete] = useState(false);
+
   // 공통 UI 상태
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -126,6 +150,25 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
   const callbacksRef = useRef({ onNavigate, onRefreshMember });
   callbacksRef.current = { onNavigate, onRefreshMember };
+
+  useEffect(() => {
+    if (!isReset) return;
+    if (hasRecoveryTokenInUrl()) {
+      setIsRecoveryMode(true);
+    }
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsRecoveryMode(true);
+        setMessage('');
+        setIsError(false);
+      }
+    });
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [isReset]);
 
   const allAgreed = agreeService && agreePrivacy && agreeMarketing;
 
@@ -256,7 +299,12 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
                 (data.user?.user_metadata?.full_name as string | undefined)?.trim() ||
                 (data.user?.user_metadata?.name as string | undefined)?.trim() ||
                 undefined;
-              await ensureMemberAccount(metaName);
+              try {
+                await ensureMemberAccount(metaName);
+              } catch (ensureErr) {
+                await supabase.auth.signOut();
+                throw ensureErr;
+              }
               await callbacksRef.current.onRefreshMember();
               callbacksRef.current.onNavigate(consumePostLoginPath());
             } catch (err) {
@@ -360,7 +408,14 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
       }
 
       if (data.user) {
-        await ensureMemberAccount();
+        try {
+          await ensureMemberAccount();
+        } catch (ensureErr) {
+          await supabase.auth.signOut();
+          setIsError(true);
+          setMessage(ensureErr instanceof Error ? ensureErr.message : '이용이 제한된 계정입니다.');
+          return;
+        }
         await onRefreshMember();
         onNavigate(consumePostLoginPath());
       }
@@ -440,6 +495,21 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
         return;
       }
 
+      const rejoinCheck = await checkRejoinAllowed({
+        email: trimmedEmail,
+        username: normalizedId,
+      });
+      if (rejoinCheck.schemaReady && !rejoinCheck.allowed) {
+        const formattedDate = formatBlockedDate(rejoinCheck.blockedUntil);
+        setIsError(true);
+        setMessage(
+          `탈퇴 후 90일간 동일 이메일 또는 아이디로 재가입할 수 없습니다.${
+            formattedDate ? ` (해제 예정일: ${formattedDate})` : ''
+          }`,
+        );
+        return;
+      }
+
       const internalAuthEmail = buildInternalAuthEmail(normalizedId);
       const { data, error } = await supabase.auth.signUp({
         email: internalAuthEmail,
@@ -494,6 +564,106 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
     }
   };
 
+  const handleResetRequestSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setMessage('');
+    setIsError(false);
+
+    const trimmedEmail = resetEmail.trim().toLowerCase();
+    if (!isValidEmail(trimmedEmail)) {
+      setIsError(true);
+      setMessage('가입하신 이메일 주소를 정확히 입력해 주세요.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const redirectTo = `${window.location.origin}/reset-password`;
+      const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
+        redirectTo,
+      });
+
+      if (error) {
+        if (error.code === 'MISSING_ENV') {
+          setIsError(true);
+          setMessage(error.message);
+          return;
+        }
+        // 계정 존재 여부를 노출하지 않도록 rate limit 외 일반 오류는 중립 안내로 처리
+        if (error.message.toLowerCase().includes('rate limit') || error.status === 429) {
+          setIsError(true);
+          setMessage('잠시 후 다시 요청해 주세요. 보안을 위해 재설정 메일 발송 횟수가 제한됩니다.');
+          return;
+        }
+      }
+
+      setResetEmailSent(true);
+      setIsError(false);
+      setMessage(
+        '입력하신 이메일 주소가 등록된 경우 비밀번호 재설정 링크를 발송했습니다. 링크는 발송 후 30분간 1회만 사용할 수 있습니다.',
+      );
+    } catch {
+      setResetEmailSent(true);
+      setIsError(false);
+      setMessage(
+        '입력하신 이메일 주소가 등록된 경우 비밀번호 재설정 링크를 발송했습니다. 링크는 발송 후 30분간 1회만 사용할 수 있습니다.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePasswordUpdateSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setMessage('');
+    setIsError(false);
+
+    if (newPassword.length < 8) {
+      setIsError(true);
+      setMessage('새 비밀번호는 8자 이상 입력해 주세요.');
+      return;
+    }
+
+    if (newPassword !== newPasswordConfirm) {
+      setIsError(true);
+      setMessage('새 비밀번호와 비밀번호 확인이 일치하지 않습니다.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+
+      if (error) {
+        setIsError(true);
+        const msg = error.message.toLowerCase();
+        if (msg.includes('expired') || msg.includes('invalid') || msg.includes('auth session missing')) {
+          setMessage(
+            '재설정 링크가 만료되었거나 이미 사용되었습니다. 아래에서 새 재설정 링크를 다시 요청해 주세요.',
+          );
+          setIsRecoveryMode(false);
+        } else {
+          setMessage(error.message || '비밀번호 변경에 실패했습니다.');
+        }
+        return;
+      }
+
+      setResetComplete(true);
+      setIsError(false);
+      setNewPassword('');
+      setNewPasswordConfirm('');
+      await supabase.auth.signOut();
+      setMessage('비밀번호가 성공적으로 변경되었습니다. 새 비밀번호로 다시 로그인해 주세요.');
+    } catch (err) {
+      setIsError(true);
+      setMessage(err instanceof Error ? err.message : '비밀번호 변경 중 오류가 발생했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <main className="min-h-screen bg-[#FAF9F6] text-[#1C1B19] flex flex-col justify-center py-12 px-4 sm:px-6">
       <div className={`${isSignup ? 'max-w-lg' : 'max-w-md'} w-full mx-auto`}>
@@ -514,12 +684,16 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
             className="text-3xl font-medium tracking-tight mb-2"
             style={{ fontFamily: 'var(--font-display)' }}
           >
-            {isSignup ? '회원가입' : '로그인'}
+            {isReset ? '비밀번호 재설정' : isSignup ? '회원가입' : '로그인'}
           </h1>
           <p className="text-sm text-[#57524C] mb-6 leading-relaxed">
-            {isSignup
-              ? '약관 동의 후 아이디·이름·비밀번호·연락처를 입력해 가입하시면 즉시 3,000P가 적립됩니다.'
-              : '가입하신 아이디와 비밀번호로 로그인하세요. 기존 이메일 계정도 함께 이용할 수 있습니다.'}
+            {isReset
+              ? isRecoveryMode
+                ? '새 비밀번호(8자 이상)를 설정해 주세요. 변경 완료 후 기존 재설정 링크는 즉시 무효화됩니다.'
+                : '가입하신 이메일 주소를 입력하시면 30분간 유효한 1회성 재설정 링크를 보내드립니다.'
+              : isSignup
+                ? '약관 동의 후 아이디·이름·비밀번호·연락처를 입력해 가입하시면 즉시 3,000P가 적립됩니다.'
+                : '가입하신 아이디와 비밀번호로 로그인하세요. 기존 이메일 계정도 함께 이용할 수 있습니다.'}
           </p>
 
           {!isSupabaseConfigured && (
@@ -551,40 +725,170 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
             </div>
           )}
 
-          <div className="grid grid-cols-2 border-b border-[#EAE4DB] mb-6">
-            <button
-              type="button"
-              onClick={() => {
-                setMessage('');
-                setIsError(false);
-                onNavigate('/login');
-              }}
-              className={`py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
-                !isSignup
-                  ? 'border-[#1C1B19] text-[#1C1B19]'
-                  : 'border-transparent text-[#756F67] hover:text-[#1C1B19]'
-              }`}
-            >
-              아이디 로그인
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMessage('');
-                setIsError(false);
-                onNavigate('/signup');
-              }}
-              className={`py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
-                isSignup
-                  ? 'border-[#1C1B19] text-[#1C1B19]'
-                  : 'border-transparent text-[#756F67] hover:text-[#1C1B19]'
-              }`}
-            >
-              회원가입
-            </button>
-          </div>
+          {!isReset && (
+            <div className="grid grid-cols-2 border-b border-[#EAE4DB] mb-6">
+              <button
+                type="button"
+                onClick={() => {
+                  setMessage('');
+                  setIsError(false);
+                  onNavigate('/login');
+                }}
+                className={`py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+                  !isSignup
+                    ? 'border-[#1C1B19] text-[#1C1B19]'
+                    : 'border-transparent text-[#756F67] hover:text-[#1C1B19]'
+                }`}
+              >
+                아이디 로그인
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMessage('');
+                  setIsError(false);
+                  onNavigate('/signup');
+                }}
+                className={`py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+                  isSignup
+                    ? 'border-[#1C1B19] text-[#1C1B19]'
+                    : 'border-transparent text-[#756F67] hover:text-[#1C1B19]'
+                }`}
+              >
+                회원가입
+              </button>
+            </div>
+          )}
 
-          {isSignup ? (
+          {isReset ? (
+            resetComplete ? (
+              <div className="space-y-4">
+                <p
+                  role="status"
+                  className="text-xs leading-relaxed p-4 border bg-[#F5F7F2] border-[#D4DEC9] text-[#2F4B26]"
+                >
+                  {message || '비밀번호가 성공적으로 변경되었습니다.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/login')}
+                  className="w-full py-3 px-4 bg-[#9A4329] text-white text-sm font-medium hover:bg-[#823620] transition-colors cursor-pointer"
+                >
+                  로그인 화면으로 이동
+                </button>
+              </div>
+            ) : isRecoveryMode ? (
+              <form onSubmit={handlePasswordUpdateSubmit} className="space-y-4">
+                <div>
+                  <label htmlFor="reset-new-password" className="block text-xs font-medium text-[#57524C] mb-1.5">
+                    새 비밀번호
+                  </label>
+                  <input
+                    id="reset-new-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="8자 이상 입력"
+                    className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="reset-new-password-confirm" className="block text-xs font-medium text-[#57524C] mb-1.5">
+                    새 비밀번호 확인
+                  </label>
+                  <input
+                    id="reset-new-password-confirm"
+                    type="password"
+                    autoComplete="new-password"
+                    value={newPasswordConfirm}
+                    onChange={(e) => setNewPasswordConfirm(e.target.value)}
+                    placeholder="새 비밀번호 재입력"
+                    className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
+                  />
+                </div>
+
+                {message && (
+                  <p
+                    role="status"
+                    className={`text-xs leading-relaxed p-3 border ${
+                      isError
+                        ? 'bg-[#FDF4F2] border-[#E7C2B8] text-[#9A4329]'
+                        : 'bg-[#F5F7F2] border-[#D4DEC9] text-[#2F4B26]'
+                    }`}
+                  >
+                    {message}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-3 px-4 bg-[#9A4329] text-white text-sm font-medium hover:bg-[#823620] transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  {busy ? '변경 중...' : '새 비밀번호 저장'}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleResetRequestSubmit} className="space-y-4">
+                <div>
+                  <label htmlFor="reset-email" className="block text-xs font-medium text-[#57524C] mb-1.5">
+                    가입 이메일 주소
+                  </label>
+                  <input
+                    id="reset-email"
+                    type="email"
+                    autoComplete="email"
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    className="w-full px-3.5 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors"
+                  />
+                </div>
+
+                <div className="border border-[#EAE4DB] bg-[#FAF9F6] p-3 text-[11px] text-[#57524C] leading-relaxed space-y-1">
+                  <p>• 재설정 링크 유효시간은 <strong>30분</strong>이며, <strong>1회 사용</strong> 또는 재발급 시 이전 링크는 자동 무효화됩니다.</p>
+                  <p>• Google·네이버 간편 로그인 계정은 해당 서비스에서 비밀번호를 관리합니다.</p>
+                  <p>• 아이디 전용 가입 계정은 고객센터(support@mung-deuktem.co.kr)로 문의해 주세요.</p>
+                </div>
+
+                {message && (
+                  <p
+                    role="status"
+                    className={`text-xs leading-relaxed p-3 border ${
+                      isError
+                        ? 'bg-[#FDF4F2] border-[#E7C2B8] text-[#9A4329]'
+                        : 'bg-[#F5F7F2] border-[#D4DEC9] text-[#2F4B26]'
+                    }`}
+                  >
+                    {message}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full py-3 px-4 bg-[#9A4329] text-white text-sm font-medium hover:bg-[#823620] transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  {busy ? '발송 중...' : resetEmailSent ? '재설정 링크 다시 보내기' : '재설정 링크 보내기'}
+                </button>
+
+                <div className="text-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMessage('');
+                      setIsError(false);
+                      onNavigate('/login');
+                    }}
+                    className="text-xs text-[#756F67] hover:text-[#1C1B19] underline underline-offset-4 cursor-pointer"
+                  >
+                    로그인으로 돌아가기
+                  </button>
+                </div>
+              </form>
+            )
+          ) : isSignup ? (
             <form onSubmit={handleSignupSubmit} className="space-y-5">
               {/* 1. 회원약관 동의 */}
               <div className="border border-[#EAE4DB] bg-[#FAF9F6] p-4 space-y-3">
@@ -870,10 +1174,26 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
               >
                 {busy ? '로그인 중...' : '로그인'}
               </button>
+
+              <div className="text-right">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMessage('');
+                    setIsError(false);
+                    onNavigate('/reset-password');
+                  }}
+                  className="text-xs text-[#756F67] hover:text-[#1C1B19] underline underline-offset-4 cursor-pointer"
+                >
+                  비밀번호를 잊으셨나요?
+                </button>
+              </div>
             </form>
           )}
 
-          <div className="relative my-6">
+          {!isReset && (
+            <>
+              <div className="relative my-6">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-[#EAE4DB]" />
             </div>
@@ -929,6 +1249,8 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
             >
               {socialError}
             </p>
+          )}
+            </>
           )}
 
           <div className="mt-6 pt-5 border-t border-[#EAE4DB] text-center">

@@ -140,6 +140,7 @@ export function applyRouteSeo(params: {
     normalizedPath === '/admin' ||
     normalizedPath === '/login' ||
     normalizedPath === '/signup' ||
+    normalizedPath === '/reset-password' ||
     normalizedPath === '/auth/callback' ||
     normalizedPath === '/payment/success' ||
     normalizedPath === '/payment/fail'
@@ -147,6 +148,7 @@ export function applyRouteSeo(params: {
     robots = 'noindex, nofollow';
     if (normalizedPath === '/admin') title = `관리자 콘솔 | ${SITE_NAME}`;
     else if (normalizedPath === '/signup') title = `회원가입 | ${SITE_NAME}`;
+    else if (normalizedPath === '/reset-password') title = `비밀번호 재설정 | ${SITE_NAME}`;
     else if (normalizedPath === '/payment/success') title = `결제 확인 | ${SITE_NAME}`;
     else if (normalizedPath === '/payment/fail') title = `결제 실패 | ${SITE_NAME}`;
     else title = `로그인 | ${SITE_NAME}`;

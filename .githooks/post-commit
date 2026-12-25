@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+# 커밋 메시지에 [done: AUTH-03] 같은 태그가 있으면 해당 체크리스트 항목을 완료 처리하고 문서를 갱신합니다.
+if command -v node >/dev/null 2>&1; then
+  node scripts/sync-checklist.mjs --commit-msg-from-git
+fi

@@ -42,6 +42,7 @@ import {
   toggleMemberWishlist,
   updateMemberDisplayName,
   updateMemberPhone,
+  withdrawMemberAccount,
 } from './lib/memberService';
 import {
   CartItem,
@@ -362,6 +363,22 @@ export default function App() {
       }
 
       const snapshot = await loadMemberState(user.id);
+      if (snapshot.profile?.isWithdrawn) {
+        await supabase.auth.signOut();
+        setAuthUser(null);
+        setProfile(null);
+        setContact(null);
+        setPointsHistory([]);
+        setOrders([]);
+        setOrdersTotalCount(0);
+        setMemberLikes([]);
+        const msg = '탈퇴 처리된 계정입니다. 탈퇴 후 90일간 동일 계정으로 재가입 및 이용이 제한됩니다.';
+        setToastMessage(msg);
+        window.setTimeout(() => {
+          setToastMessage((current) => (current === msg ? '' : current));
+        }, 3200);
+        return;
+      }
       const metaPhone =
         typeof user.user_metadata?.phone === 'string' ? user.user_metadata.phone.trim() : '';
       let resolvedContact = snapshot.contact;
@@ -383,7 +400,23 @@ export default function App() {
       setOrdersTotalCount(snapshot.ordersTotalCount);
       setMemberLikes(snapshot.wishlistIds);
     } catch (error) {
-      console.error(error);
+      const errMsg = error instanceof Error ? error.message : '';
+      if (errMsg.includes('탈퇴') || errMsg.includes('90일')) {
+        await supabase.auth.signOut();
+        setAuthUser(null);
+        setProfile(null);
+        setContact(null);
+        setPointsHistory([]);
+        setOrders([]);
+        setOrdersTotalCount(0);
+        setMemberLikes([]);
+        setToastMessage(errMsg);
+        window.setTimeout(() => {
+          setToastMessage((current) => (current === errMsg ? '' : current));
+        }, 3200);
+      } else {
+        console.error(error);
+      }
     } finally {
       setLoadedProfileUid(user.id);
     }
@@ -394,11 +427,18 @@ export default function App() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       const user = session?.user ?? null;
       setAuthUser(user);
       setAuthReady(true);
+      if (event === 'PASSWORD_RECOVERY') {
+        if (window.location.pathname !== '/reset-password') {
+          window.history.pushState({}, '', '/reset-password');
+        }
+        setRoute('/reset-password');
+        return;
+      }
       void refreshMemberData(user);
     });
 
@@ -786,10 +826,16 @@ export default function App() {
     );
   }
 
-  if (pathname === '/login' || pathname === '/signup') {
+  if (pathname === '/login' || pathname === '/signup' || pathname === '/reset-password') {
     return (
       <AuthView
-        mode={pathname === '/signup' ? 'signup' : 'login'}
+        mode={
+          pathname === '/signup'
+            ? 'signup'
+            : pathname === '/reset-password'
+              ? 'reset'
+              : 'login'
+        }
         currentUser={authUser}
         onNavigate={navigate}
         onRefreshMember={() => refreshMemberData()}
@@ -1774,6 +1820,21 @@ export default function App() {
           );
         }}
         onLogout={handleLogout}
+        onWithdrawAccount={async (reason) => {
+          await withdrawMemberAccount(reason);
+          await supabase.auth.signOut();
+          setMemberModalOpen(false);
+          setMemberModalInitialTab(undefined);
+          setAuthUser(null);
+          setProfile(null);
+          setContact(null);
+          setPointsHistory([]);
+          setOrders([]);
+          setOrdersTotalCount(0);
+          setMemberLikes([]);
+          showToast('회원 탈퇴가 완료되었습니다. 거래 기록은 법령에 따라 5년간 분리 보관되며 90일간 재가입이 제한됩니다.');
+          navigate('/');
+        }}
         onGoLogin={() => navigate('/login')}
       />
 
@@ -1852,7 +1913,12 @@ function NaverCallbackHandler({
         }
 
         const displayName = data.user?.name || data.user?.nickname;
-        await ensureMemberAccount(displayName);
+        try {
+          await ensureMemberAccount(displayName);
+        } catch (ensureErr) {
+          await supabase.auth.signOut();
+          throw ensureErr;
+        }
 
         if (data.user?.mobile && verifyData.user) {
           await syncOAuthContactPhone(

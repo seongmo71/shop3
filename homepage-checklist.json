@@ -1,0 +1,673 @@
+{
+  "project": "멍득템 (Mung Deuktem)",
+  "domain": "https://mung-deuktem.shop/",
+  "sourceDocument": "homepage.md",
+  "updatedAt": "2026-12-24",
+  "statusLegend": {
+    "done": "구현 및 검증 완료",
+    "pending": "운영 반영 또는 필수 구현 필요",
+    "planned": "실결제 전환 후 선택 고도화",
+    "tbd": "세부 정책 금액/기준 추후 확정 필요"
+  },
+  "summary": {
+    "total": 43,
+    "done": 25,
+    "pending": 11,
+    "planned": 6,
+    "tbd": 1,
+    "completionRate": 58.1
+  },
+  "items": [
+    {
+      "id": "UI-01",
+      "category": "storefront",
+      "phase": "phase1",
+      "priority": "high",
+      "status": "done",
+      "title": "홈 · 스토어 · 카테고리 · 검색 화면",
+      "description": "히어로 배너, 추천 배지 상품 노출, 5개 카테고리(사료/간식/위생/놀이/의류) 필터 및 검색 결과 화면",
+      "relatedPaths": [
+        "/",
+        "/shop",
+        "src/App.tsx",
+        "src/data/catalog.ts"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "UI-02",
+      "category": "storefront",
+      "phase": "phase1",
+      "priority": "high",
+      "status": "done",
+      "title": "상품 상세 페이지",
+      "description": "대표/상세 이미지, 성분·스펙·급여 가이드 섹션, 찜하기, 상품 후기, 수량 선택, 바로 주문/장바구니 담기",
+      "relatedPaths": [
+        "/product/:id",
+        "src/components/ProductDetail.tsx",
+        "src/lib/reviewService.ts"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "UI-03",
+      "category": "storefront",
+      "phase": "phase1",
+      "priority": "medium",
+      "status": "done",
+      "title": "멤버십 혜택 · 케어 가이드 · 고객센터 화면",
+      "description": "등급/포인트 혜택 안내, 반려견 케어 아티클, 공지사항 및 Q&A 열람·문의 등록",
+      "relatedPaths": [
+        "/benefit",
+        "/guide",
+        "/support",
+        "src/components/SupportPage.tsx"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "UI-04",
+      "category": "storefront",
+      "phase": "phase1",
+      "priority": "high",
+      "status": "done",
+      "title": "장바구니 드로어 및 2단 독립 스크롤 주문·결제 모달",
+      "description": "좌측(상품/수량/포인트/배송지)과 우측(결제 요약/토스 위젯/결제 버튼)이 독립 스크롤되는 주문·결제 UI",
+      "relatedPaths": [
+        "src/components/ShopModals.tsx",
+        "src/components/TossPaymentWidget.tsx"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "UI-05",
+      "category": "storefront",
+      "phase": "phase1",
+      "priority": "medium",
+      "status": "done",
+      "title": "마이페이지 모달(적립금/주문 내역/회원 정보)",
+      "description": "보유 포인트·누적 결제액·적립 이력, 주문 5건씩 더 보기, 이름·휴대폰 수정 지원",
+      "relatedPaths": [
+        "src/components/ShopModals.tsx",
+        "src/lib/memberService.ts"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "AUTH-01",
+      "category": "auth_security_legal",
+      "phase": "phase1",
+      "priority": "critical",
+      "status": "done",
+      "title": "이메일/아이디 회원가입·로그인 및 신규 3,000P 지급",
+      "description": "아이디 중복 확인, 가입 즉시 member_profiles 생성 및 3,000P 자동 지급, 탭 단위 세션 유지",
+      "relatedPaths": [
+        "/login",
+        "/signup",
+        "src/components/AuthView.tsx"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "AUTH-02",
+      "category": "auth_security_legal",
+      "phase": "phase1",
+      "priority": "high",
+      "status": "done",
+      "title": "소셜 간편 로그인(Google GIS · 네이버 OAuth)",
+      "description": "Google GIS 로그인 및 네이버 OAuth 콜백(naver-auth Edge Function)으로 세션 발급·연락처 동기화",
+      "relatedPaths": [
+        "/auth/callback",
+        "src/lib/googleAuth.ts",
+        "src/components/AuthView.tsx"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "AUTH-03",
+      "category": "auth_security_legal",
+      "phase": "phase3",
+      "priority": "critical",
+      "status": "done",
+      "title": "비밀번호 재설정 화면 및 링크 만료·1회성 규칙 적용",
+      "description": "재설정 이메일 발송·새 비밀번호 입력 전용 화면 구현 및 Supabase Auth 링크 유효시간/1회성 정책 적용",
+      "policy": "유효시간 30분 / 1회성 사용 (사용·재발급 시 이전 링크 무효화)",
+      "relatedPaths": [
+        "/login",
+        "src/components/AuthView.tsx"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "AUTH-04",
+      "category": "auth_security_legal",
+      "phase": "phase3",
+      "priority": "critical",
+      "status": "done",
+      "title": "회원 정보 수정(이메일·비밀번호 변경 + 본인 확인)",
+      "description": "이메일/비밀번호 변경 시 현재 비밀번호 재입력 확인 절차와 새 이메일 인증 추가 (소셜 계정은 간편 로그인 재인증 대체)",
+      "policy": "민감 정보 변경 시 현재 비밀번호 재입력 필수",
+      "relatedPaths": [
+        "src/components/ShopModals.tsx",
+        "src/lib/memberService.ts"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "AUTH-05",
+      "category": "auth_security_legal",
+      "phase": "phase3",
+      "priority": "critical",
+      "status": "done",
+      "title": "회원 탈퇴 및 익명화·소프트 딜리트 처리",
+      "description": "개인정보 삭제 권리 보장을 위해 탈퇴 플로우 구현(소셜 계정 연동 해제 포함). 거래·결제 기록은 익명화 및 소프트 딜리트로 분리 보관",
+      "policy": "거래·결제 기록 5년 분리 보관 후 파기 (전자상거래법)",
+      "relatedPaths": [
+        "src/components/ShopModals.tsx",
+        "supabase/migrations/"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "AUTH-06",
+      "category": "auth_security_legal",
+      "phase": "phase3",
+      "priority": "critical",
+      "status": "done",
+      "title": "진행 중 주문·취소·반품 시 탈퇴 차단 안내",
+      "description": "미완료 주문, 취소 요청중, 교환/반품 신청 건이 남아 있는 경우 탈퇴를 차단하고 완료 후 진행하도록 안내",
+      "policy": "진행 중 주문/취소/반품 존재 시 탈퇴 차단",
+      "relatedPaths": [
+        "src/components/ShopModals.tsx",
+        "supabase/migrations/"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "AUTH-07",
+      "category": "auth_security_legal",
+      "phase": "phase3",
+      "priority": "high",
+      "status": "done",
+      "title": "탈퇴 후 90일 재가입 제한",
+      "description": "동일 이메일·소셜 계정 원문 미보관 해시 기준으로 탈퇴 후 90일간 재가입 차단 및 안내 문구 노출",
+      "policy": "탈퇴 후 90일 제한 (일반·소셜 동일 적용)",
+      "relatedPaths": [
+        "src/components/AuthView.tsx",
+        "supabase/migrations/"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "LEGAL-01",
+      "category": "auth_security_legal",
+      "phase": "phase1",
+      "priority": "critical",
+      "status": "done",
+      "title": "이용약관 · 개인정보 처리방침 · 교환/환불 정책 화면 골격",
+      "description": "푸터 상시 링크 및 정책 모달/라우트(/terms, /privacy, /refund) 제공",
+      "relatedPaths": [
+        "/terms",
+        "/privacy",
+        "/refund",
+        "src/components/ShopModals.tsx"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "LEGAL-02",
+      "category": "auth_security_legal",
+      "phase": "phase3",
+      "priority": "critical",
+      "status": "done",
+      "title": "개인정보 처리방침 확정 정책 및 실사업자 정보 반영",
+      "description": "이메일 수집 항목, 처리 위탁사(Supabase/토스페이먼츠/Cloudflare), 5년 분리 보관·파기, 소셜 로그인 탈퇴 절차 명시(누락 시 과태료 위험)",
+      "relatedPaths": [
+        "/privacy",
+        "src/components/ShopModals.tsx",
+        "functions/privacy.ts"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "LEGAL-03",
+      "category": "auth_security_legal",
+      "phase": "phase3",
+      "priority": "critical",
+      "status": "done",
+      "title": "이용약관 어뷰징 제재·90일 제한·포인트 정책 반영",
+      "description": "계정 정지의 법적 근거 조항 및 소셜 로그인 공통 적용 기준 최신화",
+      "policy": "어뷰징 즉시 임시 정지 + 이메일 소명 절차",
+      "relatedPaths": [
+        "/terms",
+        "src/components/ShopModals.tsx",
+        "functions/terms.ts"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "PAY-01",
+      "category": "payment_refund_ops",
+      "phase": "phase1",
+      "priority": "critical",
+      "status": "done",
+      "title": "서버 기준 주문 금액 재계산 및 승인 금액 재검증",
+      "description": "create_pending_order에서 DB 가격 기준 금액 재계산, toss-confirm에서 PG 승인 금액 불일치 시 payment_failed 처리",
+      "relatedPaths": [
+        "supabase/migrations/20261224_toss_payments.sql",
+        "supabase/functions/toss-confirm/index.ts"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "PAY-02",
+      "category": "payment_refund_ops",
+      "phase": "phase1",
+      "priority": "critical",
+      "status": "done",
+      "title": "이중 결제·중복 취소 방지 잠금 처리",
+      "description": "DB for update 행 잠금, payment_key/order_number 유니크 인덱스, PG API Idempotency-Key, 버튼 비활성화 적용",
+      "relatedPaths": [
+        "supabase/functions/toss-confirm/index.ts",
+        "supabase/functions/toss-cancel/index.ts"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "PAY-03",
+      "category": "payment_refund_ops",
+      "phase": "phase1",
+      "priority": "high",
+      "status": "done",
+      "title": "토스페이먼츠 결제위젯 v2 및 전액 포인트(0원) 주문 연동",
+      "description": "1원 이상 주문은 토스 결제위젯 승인, 0원 주문은 즉시 확정 처리 및 영수증 표시",
+      "relatedPaths": [
+        "src/components/TossPaymentWidget.tsx",
+        "src/components/PaymentResultPage.tsx",
+        "src/lib/paymentService.ts"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "PAY-04",
+      "category": "payment_refund_ops",
+      "phase": "phase1",
+      "priority": "high",
+      "status": "done",
+      "title": "주문 상태 세분화 및 고객 상태별 셀프 취소/요청 UI",
+      "description": "결제완료(주문 취소 즉시 환불), 상품준비중(취소 요청), 배송중/완료(교환·반품 신청) 버튼 및 사유 입력 구현",
+      "relatedPaths": [
+        "src/components/ShopModals.tsx",
+        "src/types.ts",
+        "src/App.tsx"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "PAY-05",
+      "category": "payment_refund_ops",
+      "phase": "phase2",
+      "priority": "critical",
+      "status": "pending",
+      "title": "주문 상태 확장 및 부분 환불 DB 마이그레이션 실행",
+      "description": "Supabase SQL Editor에서 preparing/cancel_requested/return_requested 및 partial_refund_order_atomic 마이그레이션 실행",
+      "relatedPaths": [
+        "supabase/migrations/20261224_order_lifecycle_refunds.sql"
+      ],
+      "statusLabel": "구현/반영 필요"
+    },
+    {
+      "id": "PAY-06",
+      "category": "payment_refund_ops",
+      "phase": "phase2",
+      "priority": "critical",
+      "status": "pending",
+      "title": "toss-cancel Edge Function 재배포 및 시나리오 검증",
+      "description": "부분 환불·강제 환불 지원 버전 배포 후 고객 즉시취소/취소요청/반품신청/관리자 부분환불 전체 테스트",
+      "relatedPaths": [
+        "supabase/functions/toss-cancel/index.ts"
+      ],
+      "statusLabel": "구현/반영 필요"
+    },
+    {
+      "id": "PAY-07",
+      "category": "payment_refund_ops",
+      "phase": "phase3",
+      "priority": "critical",
+      "status": "tbd",
+      "title": "기본 배송비 및 무료배송 기준 금액 확정",
+      "description": "부분 환불 배송비 계산 및 결제 화면 고지에 필요한 기본 배송비/무료배송 임계 금액 확정 필요",
+      "policy": "추후 확정 (미정)",
+      "relatedPaths": [
+        "src/components/ShopModals.tsx",
+        "/refund"
+      ],
+      "statusLabel": "추후 확정"
+    },
+    {
+      "id": "PAY-08",
+      "category": "payment_refund_ops",
+      "phase": "phase3",
+      "priority": "high",
+      "status": "pending",
+      "title": "부분 환불 배송비 및 쿠폰·포인트 안분 계산식 구현",
+      "description": "단순 변심 부분 환불로 무료배송 미달 시 초도+반품비 고객 부담, 할인액은 판매가 비율 비례 안분(원 단위 절사) 적용",
+      "policy": "판매가 비율 비례 안분(원 단위 절사) / 무료배송 미달 시 초도+반품비 고객 부담",
+      "relatedPaths": [
+        "supabase/functions/toss-cancel/index.ts",
+        "src/components/AdminPage.tsx"
+      ],
+      "statusLabel": "구현/반영 필요"
+    },
+    {
+      "id": "PAY-09",
+      "category": "payment_refund_ops",
+      "phase": "phase3",
+      "priority": "high",
+      "status": "pending",
+      "title": "결제 실패 오류 코드별 상세 안내 및 24시간 자동 만료",
+      "description": "카드 한도 초과/잔액 부족/인증 실패 등 구체적 원인 안내와 미결제(결제 대기) 주문 유지·만료 시간 명시 및 정리 배치 추가",
+      "policy": "미결제/결제 대기 주문 24시간 유지 후 자동 만료",
+      "relatedPaths": [
+        "/payment/fail",
+        "src/components/PaymentResultPage.tsx",
+        "supabase/migrations/"
+      ],
+      "statusLabel": "구현/반영 필요"
+    },
+    {
+      "id": "PAY-10",
+      "category": "payment_refund_ops",
+      "phase": "phase3",
+      "priority": "critical",
+      "status": "pending",
+      "title": "결제 직전 환불 규정 고지 및 다크패턴 방지 점검",
+      "description": "청약철회 7일, 3영업일 이내 환불(미이행 시 연 15% 지연이자), 예외 품목 사전 고지를 결제 버튼 부근에 노출하고 취소/탈퇴 진입 동선을 명확히 유지",
+      "policy": "청약철회 7일 / 환불 3영업일 / 지연이자 연 15%",
+      "relatedPaths": [
+        "src/components/ShopModals.tsx",
+        "/refund"
+      ],
+      "statusLabel": "구현/반영 필요"
+    },
+    {
+      "id": "PAY-11",
+      "category": "payment_refund_ops",
+      "phase": "phase3",
+      "priority": "medium",
+      "status": "pending",
+      "title": "고객 결제/환불 상세 내역 보강",
+      "description": "마이페이지에서 결제 수단, 부분 환불 내역, 잔여 결제액, 영수증/환불 진행 상태를 직관적으로 확인하도록 확장",
+      "relatedPaths": [
+        "src/components/ShopModals.tsx"
+      ],
+      "statusLabel": "구현/반영 필요"
+    },
+    {
+      "id": "PAY-12",
+      "category": "payment_refund_ops",
+      "phase": "phase3",
+      "priority": "medium",
+      "status": "pending",
+      "title": "PG 웹훅 연동 검토(가상계좌·취소 동기화)",
+      "description": "토스페이먼츠 웹훅을 통한 가상계좌 입금 완료 통보 및 관리자 콘솔 외부 취소 상태 자동 동기화",
+      "relatedPaths": [
+        "supabase/functions/"
+      ],
+      "statusLabel": "구현/반영 필요"
+    },
+    {
+      "id": "ADM-01",
+      "category": "admin",
+      "phase": "phase1",
+      "priority": "high",
+      "status": "done",
+      "title": "관리자 6개 탭 통합 콘솔",
+      "description": "대시보드, 주문/배송, 결제, 상품, 회원/적립금, 고객센터 탭 구성 및 관리자 권한(role=admin) 접근 제어",
+      "relatedPaths": [
+        "/admin",
+        "src/components/AdminPage.tsx",
+        "src/lib/adminService.ts"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "ADM-02",
+      "category": "admin",
+      "phase": "phase1",
+      "priority": "high",
+      "status": "done",
+      "title": "관리자 결제 취소(강제 환불) 확인 모달 및 부분 환불",
+      "description": "오클릭 방지를 위한 확인 모달, 잔여 환불 가능액 확인, 취소 금액(전액/부분) 및 취소 사유 필수 입력 후 실행",
+      "relatedPaths": [
+        "src/components/AdminPage.tsx",
+        "src/lib/paymentService.ts"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "ADM-03",
+      "category": "admin",
+      "phase": "phase3",
+      "priority": "critical",
+      "status": "pending",
+      "title": "관리자 3영업일 환불 대기함 및 기한 경고 배지",
+      "description": "cancel_requested/return_requested 전용 대기함과 접수 시각 기준 영업일 카운트다운 경고 표시",
+      "policy": "잔여 2영업일 주의 / 잔여 1영업일 긴급 / 초과 지연 경고",
+      "relatedPaths": [
+        "src/components/AdminPage.tsx"
+      ],
+      "statusLabel": "구현/반영 필요"
+    },
+    {
+      "id": "ADM-04",
+      "category": "admin",
+      "phase": "phase4",
+      "priority": "medium",
+      "status": "planned",
+      "title": "결제방식별 통계(1단계: 대분류)",
+      "description": "결제 탭 상단에 payment_method 기준 카드/계좌이체/간편결제/포인트 순결제 금액·건수·비중(%) 및 기간 필터 표시",
+      "relatedPaths": [
+        "src/components/AdminPage.tsx"
+      ],
+      "statusLabel": "추후 고도화"
+    },
+    {
+      "id": "ADM-05",
+      "category": "admin",
+      "phase": "phase4",
+      "priority": "medium",
+      "status": "planned",
+      "title": "카드사·은행·간편결제사별 상세 통계(2단계)",
+      "description": "orders 집계 컬럼 추가 및 toss-confirm에서 issuerCode/bankCode/easyPay.provider 한글명 저장 (카드·계좌 원문 미저장)",
+      "relatedPaths": [
+        "supabase/functions/toss-confirm/index.ts",
+        "supabase/migrations/",
+        "src/components/AdminPage.tsx"
+      ],
+      "statusLabel": "추후 고도화"
+    },
+    {
+      "id": "SEO-01",
+      "category": "seo_performance",
+      "phase": "phase1",
+      "priority": "high",
+      "status": "done",
+      "title": "sitemap.xml · rss.xml 빌드 자동 생성 및 헤더 설정",
+      "description": "npm run build 후 generate-seo-files.mjs 실행, _headers로 XML/RSS Content-Type 명시, robots.txt에서 /payment/ 제외",
+      "relatedPaths": [
+        "scripts/generate-seo-files.mjs",
+        "public/sitemap.xml",
+        "public/rss.xml",
+        "public/_headers",
+        "public/robots.txt"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "SEO-02",
+      "category": "seo_performance",
+      "phase": "phase1",
+      "priority": "medium",
+      "status": "done",
+      "title": "라우트별 동적 메타 태그 및 이미지 최적화",
+      "description": "페이지/카테고리/상품별 title·description·OpenGraph·canonical 적용, WebP 및 지연 로딩/업로드 압축",
+      "relatedPaths": [
+        "src/lib/seo.ts",
+        "src/lib/imageUtils.ts"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "SEO-03",
+      "category": "seo_performance",
+      "phase": "phase4",
+      "priority": "low",
+      "status": "planned",
+      "title": "서치콘솔/서치어드바이저 색인 및 성능 모니터링",
+      "description": "구글·네이버 색인 현황, Core Web Vitals 및 깨진 링크 주기 점검",
+      "relatedPaths": [
+        "public/sitemap.xml",
+        "public/rss.xml"
+      ],
+      "statusLabel": "추후 고도화"
+    },
+    {
+      "id": "OPS-01",
+      "category": "deployment_live",
+      "phase": "phase1",
+      "priority": "high",
+      "status": "done",
+      "title": "CORS 제한 및 비밀값 서버 분리 구성",
+      "description": "허용 Origin 기반 Edge Function CORS, TOSS_SECRET_KEY 등 민감 키 서버 전용 보관",
+      "relatedPaths": [
+        "supabase/functions/_shared/cors.ts",
+        ".env.example"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "OPS-02",
+      "category": "deployment_live",
+      "phase": "phase1",
+      "priority": "high",
+      "status": "done",
+      "title": "토스 테스트 결제(퀵계좌이체) 종단 검증",
+      "description": "운영 도메인에서 테스트 키 기반 주문 생성 → 결제 승인 → DB 확정 확인",
+      "relatedPaths": [
+        "https://mung-deuktem.shop/"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "OPS-03",
+      "category": "deployment_live",
+      "phase": "phase2",
+      "priority": "critical",
+      "status": "pending",
+      "title": "최신 프론트엔드 빌드 및 Cloudflare 재배포",
+      "description": "상태별 취소/요청 UI와 관리자 확인 모달이 반영된 빌드 결과물 배포 및 실사이트 확인",
+      "relatedPaths": [
+        "package.json",
+        "dist/"
+      ],
+      "statusLabel": "구현/반영 필요"
+    },
+    {
+      "id": "OPS-04",
+      "category": "deployment_live",
+      "phase": "phase3",
+      "priority": "critical",
+      "status": "pending",
+      "title": "토스페이먼츠 가맹점 심사 및 사업자 정보 최종 검수",
+      "description": "푸터 상호·사업자번호·통신판매업신고번호·연락처·약관 실정보 검수 및 PG 계약 완료",
+      "relatedPaths": [
+        "src/App.tsx",
+        "/terms",
+        "/privacy",
+        "/refund"
+      ],
+      "statusLabel": "구현/반영 필요"
+    },
+    {
+      "id": "OPS-05",
+      "category": "deployment_live",
+      "phase": "phase3",
+      "priority": "critical",
+      "status": "pending",
+      "title": "실결제 라이브 키 전환 및 소액 승인/환불 검증",
+      "description": "test_gck_/test_gsk_ 키를 live_gck_/live_gsk_로 교체, Edge Functions 재배포 후 소액 실결제 승인·전액/부분 환불 테스트",
+      "relatedPaths": [
+        "supabase/functions/toss-confirm/index.ts",
+        "supabase/functions/toss-cancel/index.ts"
+      ],
+      "statusLabel": "구현/반영 필요"
+    },
+    {
+      "id": "ENH-01",
+      "category": "future_enhancements",
+      "phase": "phase4",
+      "priority": "low",
+      "status": "planned",
+      "title": "주문·배송·취소 알림 연동(이메일/카카오 알림톡)",
+      "description": "결제 완료, 출고 시작, 취소·환불 완료, Q&A 답변 시 자동 알림 발송",
+      "relatedPaths": [
+        "supabase/functions/"
+      ],
+      "statusLabel": "추후 고도화"
+    },
+    {
+      "id": "ENH-02",
+      "category": "future_enhancements",
+      "phase": "phase4",
+      "priority": "low",
+      "status": "planned",
+      "title": "상품 재고 관리 · 옵션별 SKU · 추가금 지원",
+      "description": "재고 수량 차감·복원 및 품절 자동 전환, 옵션별 가격 분기",
+      "relatedPaths": [
+        "src/components/AdminPage.tsx",
+        "src/components/ProductDetail.tsx"
+      ],
+      "statusLabel": "추후 고도화"
+    },
+    {
+      "id": "ENH-03",
+      "category": "future_enhancements",
+      "phase": "phase4",
+      "priority": "low",
+      "status": "planned",
+      "title": "매출 차트 · CSV 내보내기 · 쿠폰/정기구독",
+      "description": "대시보드 기간별 매출 추이, 송장/주문 CSV 일괄 처리, 쿠폰 발급 및 정기 배송 검토",
+      "relatedPaths": [
+        "src/components/AdminPage.tsx"
+      ],
+      "statusLabel": "추후 고도화"
+    }
+  ],
+  "lastSyncedAt": "2026-12-25"
+}

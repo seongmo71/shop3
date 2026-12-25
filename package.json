@@ -9,7 +9,10 @@
     "start": "node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "checklist:sync": "node scripts/sync-checklist.mjs",
+    "checklist:done": "node scripts/sync-checklist.mjs --done",
+    "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

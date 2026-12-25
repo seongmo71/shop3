@@ -9,6 +9,7 @@ export interface UserProfile {
   totalSpent: number;
   welcomeBonusClaimed: boolean;
   role: 'member' | 'admin';
+  isWithdrawn?: boolean;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -23,7 +24,7 @@ export interface UserPrivateContact {
   updatedAtMs: number;
 }
 
-export type PointsHistoryType = 'signup_bonus' | 'order_redeem' | 'order_earn' | 'admin_adjust';
+export type PointsHistoryType = 'signup_bonus' | 'order_redeem' | 'order_earn' | 'admin_adjust' | 'order_refund' | 'withdrawal_forfeit';
 
 export interface PointsHistoryEntry {
   id: string;

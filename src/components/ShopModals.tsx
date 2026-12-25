@@ -2,9 +2,14 @@ import { FormEvent, useEffect, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import { ChevronDown, ChevronUp, Minus, Plus, Search, X } from 'lucide-react';
 import { tierMetadata, WON_PER_POINT } from '../data/catalog';
-import { formatAuthAccountLabel, isInternalAuthEmail } from '../lib/authUtils';
-import { fetchOrderItems } from '../lib/memberService';
+import { formatAuthAccountLabel, isInternalAuthEmail, isValidEmail } from '../lib/authUtils';
+import {
+  countActiveOrdersBlockingWithdrawal,
+  fetchOrderItems,
+  updateMemberContactEmail,
+} from '../lib/memberService';
 import { isTossPaymentsConfigured } from '../lib/paymentService';
+import { supabase } from '../lib/supabase';
 import {
   CartItem,
   OrderItemRecord,
@@ -134,6 +139,7 @@ export function MemberModal({
   onCancelOrder,
   onRequestOrderAction,
   onLogout,
+  onWithdrawAccount,
   onGoLogin,
 }: {
   open: boolean;
@@ -158,6 +164,7 @@ export function MemberModal({
     reason: string,
   ) => Promise<void>;
   onLogout: () => Promise<void>;
+  onWithdrawAccount?: (reason: string) => Promise<void>;
   onGoLogin: () => void;
 }) {
   const ORDER_PAGE_SIZE = 5;
@@ -182,6 +189,27 @@ export function MemberModal({
   const [visibleOrderCount, setVisibleOrderCount] = useState(ORDER_PAGE_SIZE);
   const [loadingMoreOrders, setLoadingMoreOrders] = useState(false);
 
+  // 이메일·비밀번호 변경 (현재 비밀번호 재인증)
+  const [showEmailForm, setShowEmailForm] = useState(false);
+  const [newEmailInput, setNewEmailInput] = useState('');
+  const [emailCurrentPassword, setEmailCurrentPassword] = useState('');
+  const [savingEmail, setSavingEmail] = useState(false);
+  const [emailMsg, setEmailMsg] = useState<{ text: string; isError: boolean } | null>(null);
+
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [currentPasswordInput, setCurrentPasswordInput] = useState('');
+  const [newPasswordInput, setNewPasswordInput] = useState('');
+  const [newPasswordConfirmInput, setNewPasswordConfirmInput] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordMsg, setPasswordMsg] = useState<{ text: string; isError: boolean } | null>(null);
+
+  // 회원 탈퇴
+  const [showWithdrawForm, setShowWithdrawForm] = useState(false);
+  const [withdrawAgreed, setWithdrawAgreed] = useState(false);
+  const [withdrawReason, setWithdrawReason] = useState('');
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawError, setWithdrawError] = useState('');
+
   useEffect(() => {
     if (profile) {
       setNameInput(profile.displayName);
@@ -199,6 +227,19 @@ export function MemberModal({
       setExpandedOrderId(null);
       setRequestFormState(null);
       setOrderActionError(null);
+      setShowEmailForm(false);
+      setNewEmailInput('');
+      setEmailCurrentPassword('');
+      setEmailMsg(null);
+      setShowPasswordForm(false);
+      setCurrentPasswordInput('');
+      setNewPasswordInput('');
+      setNewPasswordConfirmInput('');
+      setPasswordMsg(null);
+      setShowWithdrawForm(false);
+      setWithdrawAgreed(false);
+      setWithdrawReason('');
+      setWithdrawError('');
       if (initialTab) {
         setTab(initialTab);
       }
@@ -269,6 +310,156 @@ export function MemberModal({
       setPhoneMsg(error instanceof Error ? error.message : '휴대전화번호 저장에 실패했습니다.');
     } finally {
       setSavingPhone(false);
+    }
+  };
+
+  const isNaverAccount = authUser?.user_metadata?.login_provider === 'naver';
+  const isGoogleAccount = authUser?.app_metadata?.provider === 'google';
+  const isSocialAccount = isNaverAccount || isGoogleAccount;
+  const isSyntheticEmailAccount = Boolean(authUser?.email && isInternalAuthEmail(authUser.email));
+  const activeBlockingOrderCount = countActiveOrdersBlockingWithdrawal(orders);
+  const currentDisplayEmail =
+    contact?.email && !isInternalAuthEmail(contact.email)
+      ? contact.email
+      : authUser?.email && !isInternalAuthEmail(authUser.email)
+        ? authUser.email
+        : typeof authUser?.user_metadata?.contact_email === 'string'
+          ? authUser.user_metadata.contact_email
+          : '';
+
+  const verifyCurrentPassword = async (password: string): Promise<void> => {
+    if (!authUser?.email) {
+      throw new Error('현재 계정의 로그인 정보를 확인할 수 없습니다.');
+    }
+    if (!password) {
+      throw new Error('본인 확인을 위해 현재 비밀번호를 입력해 주세요.');
+    }
+    const { error } = await supabase.auth.signInWithPassword({
+      email: authUser.email,
+      password,
+    });
+    if (error) {
+      throw new Error('현재 비밀번호가 일치하지 않습니다.');
+    }
+  };
+
+  const handleSaveEmail = async (event: FormEvent) => {
+    event.preventDefault();
+    setEmailMsg(null);
+    const cleaned = newEmailInput.trim().toLowerCase();
+    if (!isValidEmail(cleaned)) {
+      setEmailMsg({ text: '올바른 새 이메일 주소를 입력해 주세요.', isError: true });
+      return;
+    }
+    if (isInternalAuthEmail(cleaned)) {
+      setEmailMsg({ text: '사용할 수 없는 이메일 도메인입니다.', isError: true });
+      return;
+    }
+    if (cleaned === currentDisplayEmail.trim().toLowerCase()) {
+      setEmailMsg({ text: '현재 등록된 이메일 주소와 동일합니다.', isError: true });
+      return;
+    }
+
+    setSavingEmail(true);
+    try {
+      await verifyCurrentPassword(emailCurrentPassword);
+
+      if (isSyntheticEmailAccount) {
+        await updateMemberContactEmail(cleaned);
+        await supabase.auth.updateUser({
+          data: { contact_email: cleaned },
+        });
+        await onRefreshMember();
+        setEmailMsg({
+          text: '연락용 이메일 주소가 변경되었습니다.',
+          isError: false,
+        });
+      } else {
+        const { error } = await supabase.auth.updateUser({ email: cleaned });
+        if (error) {
+          throw new Error(error.message || '이메일 변경 요청에 실패했습니다.');
+        }
+        setEmailMsg({
+          text: '새 이메일 주소로 확인 메일을 발송했습니다. 메일의 확인 링크를 누르면 변경이 완료됩니다.',
+          isError: false,
+        });
+      }
+      setNewEmailInput('');
+      setEmailCurrentPassword('');
+    } catch (error) {
+      setEmailMsg({
+        text: error instanceof Error ? error.message : '이메일 변경에 실패했습니다.',
+        isError: true,
+      });
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
+  const handleSavePassword = async (event: FormEvent) => {
+    event.preventDefault();
+    setPasswordMsg(null);
+    if (newPasswordInput.length < 8) {
+      setPasswordMsg({ text: '새 비밀번호는 8자 이상 입력해 주세요.', isError: true });
+      return;
+    }
+    if (newPasswordInput !== newPasswordConfirmInput) {
+      setPasswordMsg({ text: '새 비밀번호와 확인 입력이 일치하지 않습니다.', isError: true });
+      return;
+    }
+    if (newPasswordInput === currentPasswordInput) {
+      setPasswordMsg({ text: '현재 비밀번호와 다른 새 비밀번호를 입력해 주세요.', isError: true });
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      await verifyCurrentPassword(currentPasswordInput);
+      const { error } = await supabase.auth.updateUser({
+        password: newPasswordInput,
+      });
+      if (error) {
+        throw new Error(error.message || '비밀번호 변경에 실패했습니다.');
+      }
+      setCurrentPasswordInput('');
+      setNewPasswordInput('');
+      setNewPasswordConfirmInput('');
+      setPasswordMsg({
+        text: '비밀번호가 안전하게 변경되었습니다.',
+        isError: false,
+      });
+    } catch (error) {
+      setPasswordMsg({
+        text: error instanceof Error ? error.message : '비밀번호 변경에 실패했습니다.',
+        isError: true,
+      });
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const handleWithdrawSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setWithdrawError('');
+    if (!onWithdrawAccount) return;
+    if (activeBlockingOrderCount > 0) {
+      setWithdrawError(
+        `진행 중인 주문 또는 취소·반품 건(${activeBlockingOrderCount}건)이 있어 탈퇴할 수 없습니다. 모든 처리가 완료된 후 다시 시도해 주세요.`,
+      );
+      return;
+    }
+    if (!withdrawAgreed) {
+      setWithdrawError('탈퇴 안내 및 90일 재가입 제한 정책 확인에 체크해 주세요.');
+      return;
+    }
+
+    setWithdrawing(true);
+    try {
+      await onWithdrawAccount(withdrawReason);
+    } catch (error) {
+      setWithdrawError(error instanceof Error ? error.message : '회원 탈퇴 처리 중 오류가 발생했습니다.');
+    } finally {
+      setWithdrawing(false);
     }
   };
 
@@ -757,21 +948,74 @@ export function MemberModal({
                     </div>
                   )}
                   <div>
-                    <p className="text-xs uppercase text-[#756F67] mb-1.5">이메일 주소</p>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <p className="text-xs uppercase text-[#756F67]">이메일 주소</p>
+                      {!isSocialAccount && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowEmailForm((prev) => !prev);
+                            setEmailMsg(null);
+                          }}
+                          className="text-[11px] font-medium text-[#9A4329] hover:underline cursor-pointer"
+                        >
+                          {showEmailForm ? '닫기' : '이메일 변경'}
+                        </button>
+                      )}
+                    </div>
                     <input
                       type="email"
                       readOnly
-                      value={
-                        contact?.email && !isInternalAuthEmail(contact.email)
-                          ? contact.email
-                          : authUser.email && !isInternalAuthEmail(authUser.email)
-                            ? authUser.email
-                            : typeof authUser.user_metadata?.contact_email === 'string'
-                              ? authUser.user_metadata.contact_email
-                              : ''
-                      }
+                      value={currentDisplayEmail}
                       className="w-full px-3 py-2 border border-[#E5DFD5] text-sm bg-[#F4F1EA] text-[#57524C] outline-none"
                     />
+                    {showEmailForm && !isSocialAccount && (
+                      <form
+                        onSubmit={handleSaveEmail}
+                        className="mt-2.5 p-3.5 bg-[#FAF9F6] border border-[#E5DFD5] space-y-2.5"
+                      >
+                        <p className="text-[11px] text-[#57524C] leading-relaxed">
+                          이메일 변경을 위해 현재 비밀번호를 다시 입력해 본인 확인을 진행합니다.
+                          {isSyntheticEmailAccount
+                            ? ''
+                            : ' 변경 후 새 이메일 소유 확인 인증 메일이 발송됩니다.'}
+                        </p>
+                        <input
+                          type="email"
+                          value={newEmailInput}
+                          onChange={(e) => setNewEmailInput(e.target.value)}
+                          placeholder="새 이메일 주소 입력"
+                          autoComplete="email"
+                          className="w-full px-3 py-2 border border-[#D9D2C7] text-xs bg-white focus:border-[#1C1B19] outline-none"
+                        />
+                        <input
+                          type="password"
+                          value={emailCurrentPassword}
+                          onChange={(e) => setEmailCurrentPassword(e.target.value)}
+                          placeholder="현재 비밀번호 입력 (본인 확인)"
+                          autoComplete="current-password"
+                          className="w-full px-3 py-2 border border-[#D9D2C7] text-xs bg-white focus:border-[#1C1B19] outline-none"
+                        />
+                        <div className="flex justify-end">
+                          <button
+                            type="submit"
+                            disabled={savingEmail}
+                            className="px-3.5 py-2 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] disabled:opacity-50 cursor-pointer"
+                          >
+                            {savingEmail ? '확인 중...' : '이메일 변경 요청'}
+                          </button>
+                        </div>
+                        {emailMsg && (
+                          <p
+                            className={`text-[11px] leading-relaxed ${
+                              emailMsg.isError ? 'text-[#9A4329]' : 'text-[#2F4B26]'
+                            }`}
+                          >
+                            {emailMsg.text}
+                          </p>
+                        )}
+                      </form>
+                    )}
                   </div>
                 </div>
 
@@ -816,16 +1060,162 @@ export function MemberModal({
                   )}
                 </div>
 
-                <div>
-                  <p className="text-xs uppercase text-[#756F67] mb-1.5">로그인 방식</p>
+                <div className="border-t border-[#EAE4DB] pt-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs uppercase text-[#756F67]">로그인 방식 · 비밀번호</p>
+                    {!isSocialAccount && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowPasswordForm((prev) => !prev);
+                          setPasswordMsg(null);
+                        }}
+                        className="text-[11px] font-medium text-[#9A4329] hover:underline cursor-pointer"
+                      >
+                        {showPasswordForm ? '닫기' : '비밀번호 변경'}
+                      </button>
+                    )}
+                  </div>
                   <p className="text-sm text-[#57524C]">
-                    {authUser.user_metadata?.login_provider === 'naver'
-                      ? '네이버 간편 로그인 (비밀번호 미사용)'
-                      : authUser.app_metadata?.provider === 'google'
-                        ? 'Google 간편 로그인 (비밀번호 미사용)'
-                        : '이메일 로그인'}
+                    {isNaverAccount
+                      ? '네이버 간편 로그인 (이메일·비밀번호는 네이버에서 관리)'
+                      : isGoogleAccount
+                        ? 'Google 간편 로그인 (이메일·비밀번호는 Google에서 관리)'
+                        : '일반 회원 로그인'}
                   </p>
+                  {showPasswordForm && !isSocialAccount && (
+                    <form
+                      onSubmit={handleSavePassword}
+                      className="p-3.5 bg-[#FAF9F6] border border-[#E5DFD5] space-y-2.5"
+                    >
+                      <p className="text-[11px] text-[#57524C]">
+                        본인 확인을 위해 현재 비밀번호를 다시 입력한 뒤 새 비밀번호를 설정해 주세요.
+                      </p>
+                      <input
+                        type="password"
+                        value={currentPasswordInput}
+                        onChange={(e) => setCurrentPasswordInput(e.target.value)}
+                        placeholder="현재 비밀번호 입력"
+                        autoComplete="current-password"
+                        className="w-full px-3 py-2 border border-[#D9D2C7] text-xs bg-white focus:border-[#1C1B19] outline-none"
+                      />
+                      <input
+                        type="password"
+                        value={newPasswordInput}
+                        onChange={(e) => setNewPasswordInput(e.target.value)}
+                        placeholder="새 비밀번호 (8자 이상)"
+                        autoComplete="new-password"
+                        className="w-full px-3 py-2 border border-[#D9D2C7] text-xs bg-white focus:border-[#1C1B19] outline-none"
+                      />
+                      <input
+                        type="password"
+                        value={newPasswordConfirmInput}
+                        onChange={(e) => setNewPasswordConfirmInput(e.target.value)}
+                        placeholder="새 비밀번호 확인"
+                        autoComplete="new-password"
+                        className="w-full px-3 py-2 border border-[#D9D2C7] text-xs bg-white focus:border-[#1C1B19] outline-none"
+                      />
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          disabled={savingPassword}
+                          className="px-3.5 py-2 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] disabled:opacity-50 cursor-pointer"
+                        >
+                          {savingPassword ? '변경 중...' : '비밀번호 변경'}
+                        </button>
+                      </div>
+                      {passwordMsg && (
+                        <p
+                          className={`text-[11px] leading-relaxed ${
+                            passwordMsg.isError ? 'text-[#9A4329]' : 'text-[#2F4B26]'
+                          }`}
+                        >
+                          {passwordMsg.text}
+                        </p>
+                      )}
+                    </form>
+                  )}
                 </div>
+
+                {/* 회원 탈퇴 (일반·소셜 로그인 공통 적용) */}
+                {onWithdrawAccount && (
+                  <div className="border-t border-[#EAE4DB] pt-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-[#756F67]">회원 탈퇴</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowWithdrawForm((prev) => !prev);
+                          setWithdrawError('');
+                        }}
+                        className="text-[11px] text-[#756F67] hover:text-[#9A4329] underline underline-offset-4 cursor-pointer"
+                      >
+                        {showWithdrawForm ? '취소' : '회원 탈퇴 신청'}
+                      </button>
+                    </div>
+
+                    {showWithdrawForm && (
+                      <form
+                        onSubmit={handleWithdrawSubmit}
+                        className="p-4 bg-[#FDF8F6] border border-[#E7C2B8] space-y-3"
+                      >
+                        <div className="text-[11px] text-[#57524C] leading-relaxed space-y-1">
+                          <p className="font-semibold text-[#9A4329]">탈퇴 전 유의사항</p>
+                          <p>• <strong>진행 중인 주문·취소·반품 건</strong>이 있는 경우 탈퇴가 차단되며, 모든 처리 완료 후 탈퇴할 수 있습니다.</p>
+                          <p>• 탈퇴 즉시 보유 포인트는 소멸되며 복구되지 않습니다.</p>
+                          <p>• 개인정보는 즉시 익명화·소프트 딜리트 처리되며, 전자상거래법상 거래·결제 기록은 <strong>5년간 분리 보관 후 파기</strong>됩니다.</p>
+                          <p>• 탈퇴 후 동일 이메일 또는 소셜 계정으로 <strong>90일간 재가입이 제한</strong>됩니다.</p>
+                          {isSocialAccount && (
+                            <p>• 소셜 간편 로그인 계정도 동일 기준이 적용되며, 탈퇴 후 Google/네이버 계정 설정에서도 연결을 해제하실 수 있습니다.</p>
+                          )}
+                        </div>
+
+                        {activeBlockingOrderCount > 0 && (
+                          <div className="p-2.5 bg-white border border-[#9A4329] text-[11px] text-[#9A4329] font-medium">
+                            현재 진행 중인 주문 또는 취소·반품 건이 {activeBlockingOrderCount}건 있습니다. 처리가 모두 완료된 후 탈퇴해 주세요.
+                          </div>
+                        )}
+
+                        <input
+                          type="text"
+                          value={withdrawReason}
+                          onChange={(e) => setWithdrawReason(e.target.value)}
+                          placeholder="탈퇴 사유 (선택 입력)"
+                          maxLength={120}
+                          disabled={activeBlockingOrderCount > 0}
+                          className="w-full px-3 py-2 border border-[#D9D2C7] text-xs bg-white focus:border-[#1C1B19] outline-none disabled:bg-[#F4F1EA]"
+                        />
+
+                        <label className="flex items-start gap-2 text-[11px] text-[#3F3B36] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={withdrawAgreed}
+                            onChange={(e) => setWithdrawAgreed(e.target.checked)}
+                            disabled={activeBlockingOrderCount > 0}
+                            className="mt-0.5 w-3.5 h-3.5 accent-[#9A4329]"
+                          />
+                          <span>위 탈퇴 유의사항 및 90일 재가입 제한, 거래 기록 5년 분리 보관 정책을 모두 확인했으며 회원 탈퇴에 동의합니다.</span>
+                        </label>
+
+                        {withdrawError && (
+                          <p role="alert" className="text-[11px] text-[#9A4329]">
+                            {withdrawError}
+                          </p>
+                        )}
+
+                        <div className="flex justify-end">
+                          <button
+                            type="submit"
+                            disabled={withdrawing || activeBlockingOrderCount > 0}
+                            className="px-4 py-2 bg-[#9A4329] text-white text-xs font-medium hover:bg-[#823620] disabled:opacity-45 cursor-pointer"
+                          >
+                            {withdrawing ? '처리 중...' : '회원 탈퇴'}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                )}
               </div>
             )}
             </div>
@@ -1463,26 +1853,30 @@ const POLICY_CONTENT: Record<
   refund: {
     title: '교환/환불 정책',
     subtitle: '멍득템 교환·반품 및 환불 기준 안내',
-    effectiveDate: '시행일: 2026년 1월 1일',
+    effectiveDate: '시행일: 2026년 1월 1일 (개정 반영)',
     sections: [
       {
-        heading: '1. 교환·반품 가능 기간',
-        body: '상품 수령일로부터 7일 이내 미개봉·미훼손 상태인 경우에 한해 교환 및 반품이 가능합니다. 상품 하자 또는 오배송의 경우 수령일로부터 30일 이내에 접수하실 수 있습니다.',
+        heading: '1. 청약철회 및 교환·반품 가능 기간',
+        body: '전자상거래법에 따라 상품 수령일로부터 7일 이내 미개봉·미훼손 상태에서 청약철회(교환·반품)가 가능합니다. 상품 하자 또는 오배송 등 당사 귀책 사유가 있는 경우 수령일로부터 30일 이내에 접수하실 수 있습니다.',
       },
       {
-        heading: '2. 배송비 부담 기준',
-        body: '단순 변심에 의한 교환·반품 시 왕복 배송비는 고객 부담이며, 제품 불량·파손·오배송 등 당사 귀책 사유인 경우 배송비는 전액 당사가 부담합니다.',
+        heading: '2. 배송비 및 부분 환불 기준',
+        body: '단순 변심에 의한 교환·반품 시 왕복 배송비는 고객 부담입니다. 묶음 주문 중 일부 상품만 단순 변심으로 부분 환불하여 무료배송 조건에 미달하는 경우 초도 배송비와 반품 배송비는 고객 부담으로 정산됩니다. 제품 불량·파손·오배송 등 당사 귀책 사유인 경우 배송비는 전액 당사가 부담합니다.',
       },
       {
-        heading: '3. 교환·반품 불가 사유',
+        heading: '3. 쿠폰·포인트 할인액 안분 계산',
+        body: '묶음 주문 중 일부 상품만 환불하는 경우 쿠폰·포인트 할인액은 상품가 비율에 따라 비례 안분(원 단위 절사)하여 차감·환불액을 산정합니다.',
+      },
+      {
+        heading: '4. 교환·반품 불가 사유',
         body: '포장을 개봉하여 상품 가치가 훼손된 경우, 반려견이 섭취하거나 사용한 흔적이 있는 경우, 소비기한이 임박한 특가 상품으로 사전 고지된 경우에는 교환·반품이 제한될 수 있습니다.',
       },
       {
-        heading: '4. 환불 처리 안내',
-        body: '반품 상품 입고 및 검수 완료 후 영업일 기준 3일 이내 결제 수단으로 환불되며, 사용하신 적립금은 환불 완료 시 동일하게 복구됩니다.',
+        heading: '5. 환불 처리 기한 및 지연이자 안내',
+        body: '반품 상품 입고·검수 완료 후 또는 결제 취소 확정 후 영업일 기준 3일 이내 결제 수단으로 환불되며, 환불이 지연될 경우 법정 기준(연 15%)에 따른 지연이자가 지급됩니다. 사용하신 적립금은 환불 완료 시 동일하게 복구됩니다.',
       },
       {
-        heading: '5. 접수 및 반품 주소지',
+        heading: '6. 접수 및 반품 주소지',
         body: '경기도 남양주시 다산순환로 20 다산현대프리미어캠퍼스몰 6층 AA-06-019 (고객센터: support@mung-deuktem.co.kr / 070-4833-0000)',
       },
     ],
@@ -1490,54 +1884,66 @@ const POLICY_CONTENT: Record<
   terms: {
     title: '이용약관',
     subtitle: '멍득템 서비스 이용 기본 약관',
-    effectiveDate: '시행일: 2026년 1월 1일',
+    effectiveDate: '시행일: 2026년 1월 1일 (개정 반영)',
     sections: [
       {
         heading: '제1조 (목적)',
         body: '본 약관은 멍 득템(이하 "회사")이 운영하는 온라인 스토어(mung-deuktem.shop)에서 제공하는 전자상거래 관련 서비스의 이용 조건 및 절차, 회사와 이용자의 권리·의무를 규정함을 목적으로 합니다.',
       },
       {
-        heading: '제2조 (회원가입 및 계정 관리)',
-        body: '이용자는 회사가 정한 절차에 따라 회원가입을 신청할 수 있으며, 계정 정보 관리 책임은 회원 본인에게 있습니다. 타인의 정보를 도용하거나 부정한 목적으로 서비스를 이용할 수 없습니다.',
+        heading: '제2조 (회원가입 및 소셜 로그인 동일 적용)',
+        body: '이용자는 회사가 정한 절차에 따라 일반 회원 또는 소셜 간편 로그인(Google·네이버)으로 회원가입을 신청할 수 있습니다. 소셜 로그인을 이용하는 경우에도 본 약관, 회원 탈퇴 절차 및 재가입 제한 정책은 동일하게 적용됩니다.',
       },
       {
-        heading: '제3조 (주문 및 계약의 성립)',
-        body: '구매 신청 및 결제 확인이 완료된 시점에 주문 계약이 성립됩니다. 재고 부족 등 부득이한 사유로 공급이 어려운 경우 지체 없이 안내하고 환불 조치합니다.',
+        heading: '제3조 (어뷰징 및 부정 이용 계정 제재)',
+        body: '타인 정보 도용, 허위 주문·결제 조작, 쿠폰·적립금 부정 수급 등 어뷰징 또는 불법·부정 이용이 확인된 경우, 회사는 즉시 해당 계정을 임시 정지할 수 있습니다. 임시 정지 후 회원에게 이메일로 사유를 통지하고 소명 절차를 진행한 뒤 정지 해제 또는 영구 이용 제한 등의 최종 조치를 취합니다.',
       },
       {
-        heading: '제4조 (적립금 및 멤버십 운영)',
+        heading: '제4조 (주문·결제 및 이중 결제 방지)',
+        body: '구매 신청 및 결제 승인 검증이 완료된 시점에 주문 계약이 성립됩니다. 결제 실패 또는 미결제 상태의 주문은 24시간 유지 후 자동 만료되며, 중복 결제를 방지하기 위해 1개 주문당 1건의 결제만 성립하도록 잠금 처리합니다. 재고 부족 등 공급이 어려운 경우 지체 없이 안내하고 환불 조치합니다.',
+      },
+      {
+        heading: '제5조 (회원 탈퇴, 적립금 소멸 및 재가입 제한)',
+        body: '회원은 마이페이지에서 언제든지 탈퇴를 신청할 수 있으나, 진행 중인 주문 또는 취소·반품 건이 있는 경우 모든 처리가 완료된 후 탈퇴할 수 있습니다. 탈퇴 즉시 보유 포인트는 소멸되며 복구되지 않습니다. 탈퇴 후 동일 이메일 또는 소셜 계정으로 90일간 재가입이 제한됩니다.',
+      },
+      {
+        heading: '제6조 (적립금 및 멤버십 운영)',
         body: '적립금은 회사가 안내하는 기준에 따라 적립·사용할 수 있으며 현금으로 환급되지 않습니다. 주문 취소 또는 환불 시 사용한 적립금은 복구되며, 해당 주문으로 적립된 포인트는 회수됩니다.',
       },
       {
-        heading: '제5조 (분쟁 해결 및 고객센터)',
-        body: '서비스 이용 중 발생한 문의나 불편 사항은 고객센터(support@mung-deuktem.co.kr / 070-4833-0000)로 접수하실 수 있으며, 회사는 신속하고 성실하게 처리합니다.',
+        heading: '제7조 (분쟁 해결 및 고객센터)',
+        body: '서비스 이용 중 발생한 문의, 소명 요청 또는 불편 사항은 고객센터(support@mung-deuktem.co.kr / 070-4833-0000)로 접수하실 수 있으며, 회사는 신속하고 성실하게 처리합니다.',
       },
     ],
   },
   privacy: {
     title: '개인정보처리방침',
     subtitle: '회원 및 주문 정보 보호 안내',
-    effectiveDate: '시행일: 2026년 1월 1일',
+    effectiveDate: '시행일: 2026년 1월 1일 (개정 반영)',
     sections: [
       {
         heading: '1. 수집하는 개인정보 항목',
-        body: '회원가입 및 주문·배송 처리를 위해 이름, 이메일, 휴대전화번호, 배송지 주소, 결제 및 주문 내역 정보를 최소한으로 수집합니다.',
+        body: '회원가입(일반·소셜 로그인 공통) 및 주문·배송 처리를 위해 아이디(또는 소셜 계정 식별자), 이름, 비밀번호(해시 암호화 저장), 이메일 주소, 휴대전화번호, 배송지 주소, 결제 및 주문 내역 정보를 최소한으로 수집합니다.',
       },
       {
-        heading: '2. 개인정보 이용 목적',
-        body: '수집된 개인정보는 회원 식별 및 멤버십·적립금 관리, 상품 주문·배송 및 CS 응대, 법령상 의무 이행 목적으로만 사용됩니다.',
+        heading: '2. 개인정보 수집 및 이용 목적',
+        body: '수집된 개인정보는 회원 식별 및 로그인·비밀번호 재설정(30분 유효 1회성 링크), 멤버십·적립금 관리, 상품 주문·결제·배송 및 CS 응대, 부정 이용 방지 및 법령상 의무 이행 목적으로만 사용됩니다.',
       },
       {
-        heading: '3. 보유 및 이용 기간',
-        body: '회원 탈퇴 시 지체 없이 파기하는 것을 원칙으로 하며, 전자상거래 등에서의 소비자보호에 관한 법률에 따라 계약·청약철회 기록(5년), 대금결제 및 재화 공급 기록(5년), 소비자 불만 처리 기록(3년)을 보관합니다.',
+        heading: '3. 탈퇴 시 익명화·분리 보관 및 이용 기간',
+        body: '회원 탈퇴 시 개인정보는 지체 없이 익명화 및 소프트 딜리트 처리하고 연락처·배송지·찜 목록을 파기합니다. 다만 전자상거래 등에서의 소비자보호에 관한 법률 및 세법에 따라 계약·청약철회 기록, 대금결제 및 재화 공급 기록은 5년간 분리 보관 후 파기하며, 소비자 불만·분쟁 처리 기록은 3년간 보관합니다. 또한 부정 재가입 방지를 위해 탈퇴 계정의 단방향 해시값(원문 미보관)을 90일간 보관 후 파기합니다.',
       },
       {
-        heading: '4. 개인정보의 안전성 확보 조치',
-        body: '회사는 이용자의 개인정보를 안전하게 관리하기 위해 접근 권한 제한, 암호화 저장, 보안 접속(HTTPS) 등 필요한 관리적·기술적 조치를 시행합니다.',
+        heading: '4. 개인정보 처리 위탁 및 제3자 제공',
+        body: '회사는 안정적인 서비스 제공을 위해 Supabase(회원 인증·데이터베이스 보관), 토스페이먼츠(전자결제 승인·취소), Cloudflare(웹 호스팅·보안 전송)에 업무를 위탁하고 있습니다. Google·네이버 간편 로그인 이용 시에도 본 방침과 회원 탈퇴 기준이 동일하게 적용됩니다.',
       },
       {
-        heading: '5. 개인정보 보호 문의',
-        body: '개인정보 열람·정정·삭제 요청 및 관련 문의는 개인정보 보호 담당 고객센터(support@mung-deuktem.co.kr / 070-4833-0000)로 연락해 주세요.',
+        heading: '5. 개인정보의 안전성 확보 조치',
+        body: '회사는 비밀번호 해시 암호화, 민감 정보 변경 시 현재 비밀번호 재입력 본인 확인, 접근 권한 제한(RLS), 단방향 해시 기반 재가입 제한, 보안 접속(HTTPS) 등 필요한 관리적·기술적 조치를 시행합니다.',
+      },
+      {
+        heading: '6. 개인정보 보호 책임자 및 문의',
+        body: '상호: 멍 득템 · 대표자: 정동일 · 개인정보 열람·정정·삭제 요청 및 관련 문의는 개인정보 보호 담당 고객센터(support@mung-deuktem.co.kr / 070-4833-0000)로 연락해 주세요.',
       },
     ],
   },

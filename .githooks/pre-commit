@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+# 커밋 전 코드 구현 상태를 자동 점검하여 homepage-checklist.json / homepage.md를 갱신하고 스테이지에 반영합니다.
+if command -v node >/dev/null 2>&1; then
+  node scripts/sync-checklist.mjs --stage || exit 1
+fi

@@ -137,9 +137,21 @@ export async function checkUsernameAvailable(
 export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
   let profileRes = await supabase
     .from('member_profiles')
-    .select('id, display_name, username, tier, points, total_spent, welcome_bonus_claimed, role, created_at, updated_at')
+    .select('id, display_name, username, tier, points, total_spent, welcome_bonus_claimed, role, is_withdrawn, created_at, updated_at')
     .eq('id', userId)
     .maybeSingle();
+
+  if (
+    profileRes.error &&
+    (profileRes.error.code === '42703' ||
+      (profileRes.error.message || '').toLowerCase().includes('is_withdrawn'))
+  ) {
+    profileRes = (await supabase
+      .from('member_profiles')
+      .select('id, display_name, username, tier, points, total_spent, welcome_bonus_claimed, role, created_at, updated_at')
+      .eq('id', userId)
+      .maybeSingle()) as typeof profileRes;
+  }
 
   if (
     profileRes.error &&
@@ -235,6 +247,7 @@ export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
         totalSpent: Number(profileData.total_spent ?? 0),
         welcomeBonusClaimed: Boolean(profileData.welcome_bonus_claimed),
         role: profileData.role === 'admin' ? 'admin' : 'member',
+        isWithdrawn: Boolean(profileData.is_withdrawn),
         createdAtMs: toMs(profileData.created_at as string | null | undefined),
         updatedAtMs: toMs(profileData.updated_at as string | null | undefined),
       }
@@ -477,4 +490,87 @@ export async function fetchOrderItems(orderId: string): Promise<OrderItemRecord[
     price: Number(row.price),
     quantity: Number(row.quantity),
   }));
+}
+
+export const ACTIVE_WITHDRAWAL_BLOCKING_STATUSES: OrderRecord['status'][] = [
+  'confirmed',
+  'preparing',
+  'cancel_requested',
+  'shipped',
+  'return_requested',
+];
+
+export function countActiveOrdersBlockingWithdrawal(orders: OrderRecord[]): number {
+  return orders.filter((order) => ACTIVE_WITHDRAWAL_BLOCKING_STATUSES.includes(order.status)).length;
+}
+
+export async function checkRejoinAllowed(params: {
+  email?: string;
+  username?: string;
+}): Promise<{ schemaReady: boolean; allowed: boolean; blockedUntil: string | null }> {
+  const { data, error } = await supabase.rpc('check_rejoin_allowed', {
+    p_email: params.email?.trim() || null,
+    p_username: params.username?.trim() || null,
+  });
+
+  if (error) {
+    if (isMissingSchemaError(error) || error.code === 'MISSING_ENV') {
+      return { schemaReady: false, allowed: true, blockedUntil: null };
+    }
+    throw new Error(error.message || '재가입 제한 확인 중 오류가 발생했습니다.');
+  }
+
+  const res = (data || {}) as { allowed?: boolean; blockedUntil?: string | null };
+  return {
+    schemaReady: true,
+    allowed: res.allowed !== false,
+    blockedUntil: typeof res.blockedUntil === 'string' ? res.blockedUntil : null,
+  };
+}
+
+export async function updateMemberContactEmail(newEmail: string): Promise<void> {
+  const cleaned = newEmail.trim().toLowerCase();
+  if (!cleaned) {
+    throw new Error('새 이메일 주소를 입력해 주세요.');
+  }
+  const { error } = await supabase.rpc('update_member_contact_email', {
+    p_email: cleaned,
+  });
+  if (error) {
+    if (isMissingSchemaError(error)) {
+      throw new Error('Supabase DB에 최신 계정 보안 SQL이 적용되지 않았습니다. SQL Editor에서 마이그레이션을 실행해 주세요.');
+    }
+    throw new Error(error.message || '이메일 변경 저장에 실패했습니다.');
+  }
+}
+
+export async function withdrawMemberAccount(reason = ''): Promise<{
+  withdrawn: boolean;
+  blockedUntil: string;
+  retentionUntil: string;
+}> {
+  const { data, error } = await supabase.rpc('withdraw_member_account', {
+    p_reason: reason.trim().slice(0, 200),
+  });
+
+  if (error) {
+    if (isMissingSchemaError(error)) {
+      throw new Error(
+        '회원 탈퇴 처리 SQL이 DB에 아직 적용되지 않았습니다. Supabase SQL Editor에서 최신 마이그레이션 SQL을 실행해 주세요.',
+      );
+    }
+    throw new Error(error.message || '회원 탈퇴 처리 중 오류가 발생했습니다.');
+  }
+
+  const res = (data || {}) as {
+    withdrawn?: boolean;
+    blockedUntil?: string;
+    retentionUntil?: string;
+  };
+
+  return {
+    withdrawn: Boolean(res.withdrawn),
+    blockedUntil: String(res.blockedUntil || ''),
+    retentionUntil: String(res.retentionUntil || ''),
+  };
 }
