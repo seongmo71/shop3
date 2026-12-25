@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import { ChevronDown, ChevronUp, Minus, Plus, Search, X } from 'lucide-react';
 import { tierMetadata, WON_PER_POINT } from '../data/catalog';
@@ -9,6 +9,7 @@ import {
   updateMemberContactEmail,
 } from '../lib/memberService';
 import { isTossPaymentsConfigured } from '../lib/paymentService';
+import { formatDaumPostcodeAddress, loadDaumPostcodeScript } from '../lib/postcodeService';
 import {
   DELAY_INTEREST_RATE_PERCENT,
   getRefundDeadlineInfo,
@@ -1479,6 +1480,12 @@ export function ShippingModal({
   onClose: () => void;
 }) {
   const [addressGuide, setAddressGuide] = useState('');
+  const [postcodeOpen, setPostcodeOpen] = useState(false);
+  const [postcodeLoading, setPostcodeLoading] = useState(false);
+  const postcodeContainerRef = useRef<HTMLDivElement | null>(null);
+  const addressDetailInputRef = useRef<HTMLInputElement | null>(null);
+  const shippingFormRef = useRef(shippingForm);
+  shippingFormRef.current = shippingForm;
   const [tossController, setTossController] = useState<TossWidgetController | null>(null);
   const [widgetError, setWidgetError] = useState('');
   const [agreedRefundPolicy, setAgreedRefundPolicy] = useState(false);
@@ -1486,8 +1493,69 @@ export function ShippingModal({
   useEffect(() => {
     if (!open) {
       setAgreedRefundPolicy(false);
+      setPostcodeOpen(false);
+      setPostcodeLoading(false);
+      setAddressGuide('');
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !postcodeOpen) return;
+    let cancelled = false;
+    const container = postcodeContainerRef.current;
+    if (!container) return;
+
+    const mountPostcode = async () => {
+      setPostcodeLoading(true);
+      setAddressGuide('');
+      container.innerHTML = '';
+      try {
+        await loadDaumPostcodeScript();
+        if (cancelled || !window.daum?.Postcode || !postcodeContainerRef.current) return;
+
+        new window.daum.Postcode({
+          width: '100%',
+          height: '100%',
+          maxSuggestItems: 5,
+          oncomplete: (data) => {
+            const { postcode, address } = formatDaumPostcodeAddress(data);
+            setShippingForm({
+              ...shippingFormRef.current,
+              postcode,
+              address,
+            });
+            setPostcodeOpen(false);
+            setAddressGuide('');
+            window.setTimeout(() => {
+              addressDetailInputRef.current?.focus();
+            }, 60);
+          },
+        }).embed(postcodeContainerRef.current, { autoClose: false });
+      } catch (err) {
+        if (!cancelled) {
+          setPostcodeOpen(false);
+          setAddressGuide(
+            err instanceof Error
+              ? err.message
+              : '주소 검색 모듈을 불러오지 못했습니다. 도로명 주소와 우편번호를 직접 입력해 주세요.',
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setPostcodeLoading(false);
+        }
+      }
+    };
+
+    void mountPostcode();
+
+    return () => {
+      cancelled = true;
+      if (container) {
+        container.innerHTML = '';
+      }
+    };
+  }, [open, postcodeOpen, setShippingForm]);
 
   if (!open) return null;
 
@@ -1704,16 +1772,45 @@ export function ShippingModal({
                   <div className="pt-6">
                     <button
                       type="button"
-                      onClick={() => setAddressGuide('도로명 주소와 우편번호를 직접 입력해 주세요.')}
-                      className="px-3.5 py-2 border border-[#D9D2C7] text-xs font-medium hover:bg-[#FAF9F6] cursor-pointer"
+                      onClick={() => {
+                        setAddressGuide('');
+                        setPostcodeOpen((prev) => !prev);
+                      }}
+                      className="px-3.5 py-2 border border-[#1C1B19] bg-white text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] whitespace-nowrap cursor-pointer"
                     >
-                      주소찾기
+                      {postcodeOpen ? '검색 닫기' : '주소찾기'}
                     </button>
                   </div>
                 </div>
 
+                {postcodeOpen && (
+                  <div className="border border-[#1C1B19] bg-white">
+                    <div className="flex items-center justify-between px-3 py-2 bg-[#FAF9F6] border-b border-[#EAE4DB] text-xs">
+                      <span className="font-medium text-[#1C1B19]">
+                        우편번호·도로명 주소 검색
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPostcodeOpen(false)}
+                        className="text-[#57524C] hover:text-[#1C1B19] cursor-pointer"
+                      >
+                        닫기
+                      </button>
+                    </div>
+                    {postcodeLoading && (
+                      <p className="px-3 py-4 text-center text-xs text-[#756F67]">
+                        주소 검색 화면을 불러오는 중입니다...
+                      </p>
+                    )}
+                    <div
+                      ref={postcodeContainerRef}
+                      className="w-full h-[380px] overflow-hidden"
+                    />
+                  </div>
+                )}
+
                 {addressGuide && (
-                  <p className="text-xs text-[#9A4329]">{addressGuide}</p>
+                  <p className="text-xs text-[#9A4329] leading-relaxed">{addressGuide}</p>
                 )}
 
                 <div>
@@ -1725,7 +1822,7 @@ export function ShippingModal({
                     required
                     value={shippingForm.address}
                     onChange={(e) => setShippingForm({ ...shippingForm, address: e.target.value })}
-                    placeholder="도로명 주소"
+                    placeholder="도로명 주소 (주소찾기 버튼 또는 직접 입력)"
                     className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none"
                   />
                 </div>
@@ -1733,6 +1830,7 @@ export function ShippingModal({
                 <div>
                   <p className="text-xs uppercase text-[#756F67] mb-1.5">상세 주소</p>
                   <input
+                    ref={addressDetailInputRef}
                     name="addressDetail"
                     type="text"
                     value={shippingForm.addressDetail}
