@@ -76,6 +76,11 @@ const CODE_CHECKS = {
   'AUTH-07': () =>
     fileContains('src/components/AuthView.tsx', /90일/) &&
     fileContains('src/lib/memberService.ts', /90|rejoin/i),
+  'AUTH-08': () =>
+    fileContains('src/lib/ageUtils.ts', 'verifyBirthDateAge14') &&
+    fileContains('src/components/AuthView.tsx', 'verifyBirthDateAge14') &&
+    fileContains('src/components/Age14GateModal.tsx', '만 14세 이상') &&
+    fileExists('supabase/migrations/20261227_age_14_plus_policy.sql'),
   'LEGAL-01': () =>
     fileContains('src/components/ShopModals.tsx', 'PolicyModal') &&
     fileExists('functions/privacy.ts') &&

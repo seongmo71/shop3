@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import { ArrowRight, Menu, Search, ShoppingBag, User as UserIcon, X } from 'lucide-react';
+import { Age14GateModal } from './components/Age14GateModal';
 import { AuthView } from './components/AuthView';
 import {
   BenefitModal,
@@ -22,6 +23,7 @@ import {
   products as defaultProducts,
   tierMetadata,
 } from './data/catalog';
+import { readLocalAge14Confirmed, writeLocalAge14Confirmed } from './lib/ageUtils';
 import { fetchActiveProducts } from './lib/adminService';
 import { isInternalAuthEmail } from './lib/authUtils';
 import { getBadgeStyleClass, hasRecommendedBadge, parseBadges } from './lib/badgeUtils';
@@ -35,6 +37,7 @@ import { applyRouteSeo } from './lib/seo';
 import { supabase } from './lib/supabase';
 import {
   cancelMemberOrder,
+  confirmAge14Plus,
   ensureMemberAccount,
   fetchOrdersPage,
   loadMemberState,
@@ -1863,6 +1866,40 @@ export default function App() {
         policy={policyModal}
         onSelectPolicy={setPolicyModal}
         onClose={() => setPolicyModal(null)}
+      />
+      <Age14GateModal
+        open={Boolean(
+          authUser &&
+            profile &&
+            !profile.isWithdrawn &&
+            !profile.age14ConfirmedAt &&
+            !readLocalAge14Confirmed(authUser.id) &&
+            !authUser.user_metadata?.age_14_confirmed_at &&
+            pathname !== '/reset-password' &&
+            pathname !== '/auth/callback',
+        )}
+        displayName={profile?.displayName}
+        onConfirm={async () => {
+          if (!authUser) return;
+          const result = await confirmAge14Plus();
+          writeLocalAge14Confirmed(authUser.id);
+          setProfile((prev) =>
+            prev ? { ...prev, age14ConfirmedAt: result.confirmedAt } : prev,
+          );
+          showToast('만 14세 이상 확인이 완료되었습니다.');
+        }}
+        onDecline={async () => {
+          await supabase.auth.signOut();
+          setAuthUser(null);
+          setProfile(null);
+          setContact(null);
+          setPointsHistory([]);
+          setOrders([]);
+          setOrdersTotalCount(0);
+          setMemberLikes([]);
+          showToast('만 14세 미만은 회원가입 및 이용이 제한되어 로그아웃되었습니다.');
+          navigate('/');
+        }}
       />
     </div>
   );

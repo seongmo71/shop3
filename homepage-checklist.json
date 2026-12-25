@@ -10,12 +10,12 @@
     "tbd": "세부 정책 금액/기준 추후 확정 필요"
   },
   "summary": {
-    "total": 44,
-    "done": 31,
+    "total": 45,
+    "done": 32,
     "pending": 6,
     "planned": 6,
     "tbd": 1,
-    "completionRate": 70.5
+    "completionRate": 71.1
   },
   "items": [
     {
@@ -227,6 +227,26 @@
         "src/components/AuthView.tsx",
         "src/lib/memberService.ts",
         "supabase/migrations/20261225_account_security_withdrawal.sql"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "AUTH-08",
+      "category": "auth_security_legal",
+      "phase": "phase3",
+      "priority": "critical",
+      "status": "done",
+      "title": "만 14세 이상 회원가입 제한 (개인정보 보호법 제22조의2)",
+      "description": "일반 회원가입 시 필수 체크박스 + 생년월일 만 나이 검증(DB 미저장), 소셜 로그인·미확인 계정 대상 만 14세 이상 확인 모달(미만 시 즉시 로그아웃) 및 약관·개인정보처리방침 반영",
+      "policy": "만 14세 미만 가입 제한 / 생년월일 원문 미저장(확인 시각만 기록)",
+      "relatedPaths": [
+        "src/lib/ageUtils.ts",
+        "src/components/AuthView.tsx",
+        "src/components/Age14GateModal.tsx",
+        "src/components/ShopModals.tsx",
+        "src/App.tsx",
+        "supabase/migrations/20261227_age_14_plus_policy.sql"
       ],
       "statusLabel": "완료",
       "completedAt": "2026-12-25"

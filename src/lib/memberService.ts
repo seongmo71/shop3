@@ -141,9 +141,21 @@ export async function checkUsernameAvailable(
 export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
   let profileRes = await supabase
     .from('member_profiles')
-    .select('id, display_name, username, tier, points, total_spent, welcome_bonus_claimed, role, is_withdrawn, created_at, updated_at')
+    .select('id, display_name, username, tier, points, total_spent, welcome_bonus_claimed, role, is_withdrawn, age_14_confirmed_at, created_at, updated_at')
     .eq('id', userId)
     .maybeSingle();
+
+  if (
+    profileRes.error &&
+    (profileRes.error.code === '42703' ||
+      (profileRes.error.message || '').toLowerCase().includes('age_14_confirmed_at'))
+  ) {
+    profileRes = (await supabase
+      .from('member_profiles')
+      .select('id, display_name, username, tier, points, total_spent, welcome_bonus_claimed, role, is_withdrawn, created_at, updated_at')
+      .eq('id', userId)
+      .maybeSingle()) as typeof profileRes;
+  }
 
   if (
     profileRes.error &&
@@ -252,6 +264,10 @@ export async function loadMemberState(userId: string): Promise<MemberSnapshot> {
         welcomeBonusClaimed: Boolean(profileData.welcome_bonus_claimed),
         role: profileData.role === 'admin' ? 'admin' : 'member',
         isWithdrawn: Boolean(profileData.is_withdrawn),
+        age14ConfirmedAt:
+          typeof profileData.age_14_confirmed_at === 'string'
+            ? profileData.age_14_confirmed_at
+            : null,
         createdAtMs: toMs(profileData.created_at as string | null | undefined),
         updatedAtMs: toMs(profileData.updated_at as string | null | undefined),
       }
@@ -578,3 +594,18 @@ export async function withdrawMemberAccount(reason = ''): Promise<{
     retentionUntil: String(res.retentionUntil || ''),
   };
 }
+
+export async function confirmAge14Plus(): Promise<{ schemaReady: boolean; confirmedAt: string }> {
+  const { data, error } = await supabase.rpc('confirm_age_14_plus');
+  if (error) {
+    if (isMissingSchemaError(error) || error.code === '42703') {
+      return { schemaReady: false, confirmedAt: new Date().toISOString() };
+    }
+    throw new Error(error.message || '만 14세 이상 확인 저장에 실패했습니다.');
+  }
+  return {
+    schemaReady: true,
+    confirmedAt: typeof data === 'string' ? data : new Date().toISOString(),
+  };
+}
+

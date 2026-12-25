@@ -10,6 +10,7 @@ export interface UserProfile {
   welcomeBonusClaimed: boolean;
   role: 'member' | 'admin';
   isWithdrawn?: boolean;
+  age14ConfirmedAt?: string | null;
   createdAtMs: number;
   updatedAtMs: number;
 }

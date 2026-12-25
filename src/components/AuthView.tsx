@@ -2,6 +2,11 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import { User } from '@supabase/supabase-js';
 import { ArrowLeft, Check, ChevronDown, ChevronUp, MailCheck } from 'lucide-react';
 import {
+  AGE_14_POLICY_NOTE,
+  verifyBirthDateAge14,
+  writeLocalAge14Confirmed,
+} from '../lib/ageUtils';
+import {
   buildInternalAuthEmail,
   formatAuthAccountLabel,
   isValidEmail,
@@ -69,8 +74,8 @@ function consumePostLoginPath(): string {
 const SERVICE_TERMS_SUMMARY = `제1조 (목적)
 본 약관은 멍 득템(이하 "쇼핑몰")이 제공하는 온라인 쇼핑몰 서비스의 이용 조건과 절차, 회원과 쇼핑몰의 권리·의무 및 책임 사항을 규정합니다.
 
-제2조 (회원가입 및 계정 관리)
-회원은 쇼핑몰이 정한 절차(일반·소셜 로그인 공통)에 따라 회원가입을 신청하며, 타인 정보 도용이나 부정 이용은 금지됩니다.
+제2조 (회원가입 자격 및 계정 관리)
+개인정보 보호법 제22조의2에 따라 만 14세 이상만 일반·소셜 로그인으로 회원가입을 신청할 수 있으며, 타인 정보 도용이나 부정 이용은 금지됩니다.
 
 제3조 (어뷰징·부정 이용 계정 제재)
 어뷰징 또는 불법·부정 이용이 확인된 경우, 쇼핑몰은 즉시 해당 계정을 임시 정지하고 이메일을 통한 소명 절차를 진행한 뒤 최종 조치합니다.
@@ -78,11 +83,12 @@ const SERVICE_TERMS_SUMMARY = `제1조 (목적)
 제4조 (회원 탈퇴 및 재가입 제한)
 진행 중인 주문·취소·반품 건이 모두 완료된 후 탈퇴할 수 있으며, 탈퇴 시 보유 포인트는 소멸됩니다. 탈퇴 후 동일 이메일 또는 소셜 계정으로 90일간 재가입이 제한됩니다. (소셜 로그인 동일 적용)`;
 
-const PRIVACY_TERMS_SUMMARY = `1. 수집 항목
+const PRIVACY_TERMS_SUMMARY = `1. 수집 항목 및 만 14세 미만 아동 보호
 - 필수: 아이디(또는 소셜 식별자), 이름, 비밀번호(해시 암호화 저장), 이메일, 휴대전화번호
+- 만 14세 이상 여부 확인 시 입력한 생년월일은 연령 검증에만 즉시 사용되며 서버에 저장하지 않습니다.
 
 2. 수집 및 이용 목적
-- 회원 식별 및 로그인, 주문·결제·배송 안내, 고객 문의 응대, 적립금 및 멤버십 혜택 관리
+- 회원 식별 및 로그인, 만 14세 이상 가입 자격 확인, 주문·결제·배송 안내, 고객 문의 응대, 적립금 및 멤버십 혜택 관리
 
 3. 보유·이용 기간 및 파기
 - 회원 탈퇴 시 개인정보는 지체 없이 익명화·소프트 딜리트 처리하며, 전자상거래법에 따른 계약·결제·재화 공급 기록은 5년간 분리 보관 후 파기합니다.
@@ -114,6 +120,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
   const [loginPassword, setLoginPassword] = useState('');
 
   // 회원가입 약관 동의 상태
+  const [agreeAge14, setAgreeAge14] = useState(false);
   const [agreeService, setAgreeService] = useState(false);
   const [agreePrivacy, setAgreePrivacy] = useState(false);
   const [agreeMarketing, setAgreeMarketing] = useState(false);
@@ -127,6 +134,9 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
   >('idle');
   const [usernameCheckMessage, setUsernameCheckMessage] = useState('');
   const [name, setName] = useState('');
+  const [birthYear, setBirthYear] = useState('');
+  const [birthMonth, setBirthMonth] = useState('');
+  const [birthDay, setBirthDay] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
   const [signupPasswordConfirm, setSignupPasswordConfirm] = useState('');
   const [contactEmail, setContactEmail] = useState('');
@@ -170,9 +180,19 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
     };
   }, [isReset]);
 
-  const allAgreed = agreeService && agreePrivacy && agreeMarketing;
+  const hasFullBirthDate =
+    birthYear.trim().length === 4 &&
+    birthMonth.trim().length >= 1 &&
+    birthDay.trim().length >= 1;
+  const liveAgeCheck = hasFullBirthDate
+    ? verifyBirthDateAge14(birthYear, birthMonth, birthDay)
+    : null;
+  const isUnder14Blocked = Boolean(liveAgeCheck && liveAgeCheck.validDate && !liveAgeCheck.isEligible);
+
+  const allAgreed = agreeAge14 && agreeService && agreePrivacy && agreeMarketing;
 
   const handleToggleAllTerms = (checked: boolean) => {
+    setAgreeAge14(checked);
     setAgreeService(checked);
     setAgreePrivacy(checked);
     setAgreeMarketing(checked);
@@ -432,6 +452,19 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
     setMessage('');
     setIsError(false);
 
+    if (!agreeAge14) {
+      setIsError(true);
+      setMessage('[필수] 만 14세 이상 확인 항목에 동의해 주세요.');
+      return;
+    }
+
+    const ageCheck = verifyBirthDateAge14(birthYear, birthMonth, birthDay);
+    if (!ageCheck.validDate || !ageCheck.isEligible) {
+      setIsError(true);
+      setMessage(ageCheck.error || '만 14세 이상만 회원가입할 수 있습니다.');
+      return;
+    }
+
     if (!agreeService || !agreePrivacy) {
       setIsError(true);
       setMessage('필수 회원약관(이용약관 및 개인정보 수집·이용)에 모두 동의해 주세요.');
@@ -522,6 +555,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
             contact_email: trimmedEmail,
             phone: cleanPhone,
             terms_agreed_at: new Date().toISOString(),
+            age_14_confirmed_at: new Date().toISOString(),
             marketing_agreed: agreeMarketing,
           },
         },
@@ -547,6 +581,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
       }
 
       if (data.session) {
+        writeLocalAge14Confirmed(data.session.user.id);
         await ensureMemberAccount(trimmedName);
         await onRefreshMember();
         onNavigate(consumePostLoginPath());
@@ -903,6 +938,20 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
                 </label>
 
                 <div className="space-y-2 text-xs">
+                  <label className="flex items-start gap-2 text-[#1C1B19] bg-white border border-[#E5DFD5] p-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={agreeAge14}
+                      onChange={(e) => setAgreeAge14(e.target.checked)}
+                      className="w-3.5 h-3.5 mt-0.5 accent-[#9A4329] shrink-0"
+                    />
+                    <span className="leading-relaxed">
+                      <strong className="text-[#9A4329]">[필수]</strong> 만 14세 이상입니다.{' '}
+                      <span className="text-[#756F67] block text-[11px]">
+                        개인정보 보호법 제22조의2에 따라 만 14세 미만 아동은 회원가입이 제한됩니다.
+                      </span>
+                    </span>
+                  </label>
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <label className="flex items-center gap-2 text-[#3F3B36] cursor-pointer">
@@ -1025,6 +1074,60 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
                 />
               </div>
 
+              {/* 3-1. 생년월일 (만 14세 이상 확인용 · DB 미저장) */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-[#57524C]">
+                  생년월일 (만 14세 이상 확인) <span className="text-[#9A4329]">*</span>
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    id="signup-birth-year"
+                    name="birth-year"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={birthYear}
+                    onChange={(e) => setBirthYear(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    placeholder="출생 연도 (YYYY)"
+                    aria-label="출생 연도 4자리"
+                    className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors tabular-nums"
+                  />
+                  <input
+                    id="signup-birth-month"
+                    name="birth-month"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={2}
+                    value={birthMonth}
+                    onChange={(e) => setBirthMonth(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                    placeholder="월 (MM)"
+                    aria-label="출생 월"
+                    className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors tabular-nums"
+                  />
+                  <input
+                    id="signup-birth-day"
+                    name="birth-day"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={2}
+                    value={birthDay}
+                    onChange={(e) => setBirthDay(e.target.value.replace(/\D/g, '').slice(0, 2))}
+                    placeholder="일 (DD)"
+                    aria-label="출생 일"
+                    className="w-full px-3 py-2.5 border border-[#D9D2C7] text-sm bg-[#FAF9F6] focus:bg-white focus:border-[#1C1B19] outline-none transition-colors tabular-nums"
+                  />
+                </div>
+                <p className="text-[11px] text-[#756F67] leading-relaxed">{AGE_14_POLICY_NOTE}</p>
+                {isUnder14Blocked && (
+                  <p
+                    role="alert"
+                    className="text-[11px] leading-relaxed p-2.5 border bg-[#FDF4F2] border-[#E7C2B8] text-[#9A4329]"
+                  >
+                    {liveAgeCheck?.error}
+                  </p>
+                )}
+              </div>
+
               {/* 4. 비밀번호 & 확인 */}
               <div className="grid sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
@@ -1112,7 +1215,7 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
 
               <button
                 type="submit"
-                disabled={busy}
+                disabled={busy || isUnder14Blocked}
                 className="w-full py-3 px-4 bg-[#9A4329] text-white text-sm font-medium hover:bg-[#823620] transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {busy ? '가입 처리 중...' : '회원가입 완료'}
@@ -1201,6 +1304,12 @@ export function AuthView({ mode, currentUser, onNavigate, onRefreshMember }: Aut
               <span className="bg-white px-3 text-[#756F67]">또는 소셜 로그인</span>
             </div>
           </div>
+
+          {isSignup && (
+            <p className="mb-3 text-[11px] text-[#57524C] bg-[#FAF9F6] border border-[#EAE4DB] px-3 py-2 leading-relaxed">
+              Google·네이버 간편 로그인 가입 시에도 <strong>만 14세 이상 확인</strong>이 필수로 진행됩니다.
+            </p>
+          )}
 
           <div className="space-y-2.5">
             <div className="w-full">
