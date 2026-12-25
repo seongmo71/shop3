@@ -24,6 +24,8 @@ const STATUS_ICONS = {
 
 const START_MARKER = '<!-- CHECKLIST_STATUS_START -->';
 const END_MARKER = '<!-- CHECKLIST_STATUS_END -->';
+const INV_START_MARKER = '<!-- AUTO_INVENTORY_START -->';
+const INV_END_MARKER = '<!-- AUTO_INVENTORY_END -->';
 
 function todayIsoDate() {
   return new Date().toISOString().slice(0, 10);
@@ -56,6 +58,13 @@ const CODE_CHECKS = {
   'UI-06': () =>
     fileContains('src/lib/postcodeService.ts', 'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js') &&
     fileContains('src/components/ShopModals.tsx', 'getPostcodeConstructor'),
+  'UI-07': () =>
+    fileContains('src/App.tsx', "navigate('/signup')") &&
+    fileContains('src/components/AuthView.tsx', '01. 약관 동의') &&
+    fileContains('src/components/AuthView.tsx', '02. 회원 정보 입력') &&
+    fileContains('src/components/AuthView.tsx', 'items-stretch') &&
+    fileContains('src/components/AuthView.tsx', 'socialLoginBlock') &&
+    fileContains('src/components/AuthView.tsx', 'guestBrowseBlock'),
   'AUTH-01': () => fileExists('src/components/AuthView.tsx'),
   'AUTH-02': () =>
     fileExists('src/lib/googleAuth.ts') && fileContains('src/App.tsx', 'naver-auth'),
@@ -141,6 +150,17 @@ const CODE_CHECKS = {
   'SEO-02': () => fileExists('src/lib/seo.ts') && fileExists('src/lib/imageUtils.ts'),
   'OPS-01': () =>
     fileExists('supabase/functions/_shared/cors.ts') && fileExists('.env.example'),
+  'SEC-01': () =>
+    fileContains('public/_headers', 'X-Content-Type-Options: nosniff') &&
+    fileContains('public/_headers', 'Content-Security-Policy-Report-Only'),
+  'SEC-02': () =>
+    fileContains('src/App.tsx', 'if (!savedState || savedState !== state)'),
+  'SEC-03': () =>
+    fileExists('supabase/functions/_shared/cors.ts') &&
+    !fileContains('supabase/functions/_shared/cors.ts', "endsWith('.run.app')"),
+  'SEC-04': () =>
+    fileContains('supabase/functions/toss-confirm/index.ts', 'attemptCompensatingCancel') &&
+    fileContains('supabase/functions/toss-confirm/index.ts', 'markOrderFailed'),
 };
 
 function parseDoneIdsFromText(text) {
@@ -265,22 +285,133 @@ function buildHomepageStatusBlock(data) {
   return lines.join('\n');
 }
 
-function updateHomepageMd(data, dryRun) {
+function listMatchingFiles(relDir, predicate, recursive = false) {
+  const absDir = path.join(ROOT_DIR, relDir);
+  if (!fs.existsSync(absDir)) return [];
+  const results = [];
+
+  const walk = (dir, prefix) => {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      const fullPath = path.join(dir, entry.name);
+      const relPath = path.posix.join(prefix, entry.name);
+      if (entry.isDirectory()) {
+        if (recursive) walk(fullPath, relPath);
+      } else if (predicate(relPath, entry.name)) {
+        results.push(relPath);
+      }
+    }
+  };
+
+  walk(absDir, relDir);
+  return results.sort((a, b) => a.localeCompare(b));
+}
+
+function scanProjectInventory() {
+  return {
+    components: listMatchingFiles('src/components', (_rel, name) => /\.(tsx|ts)$/.test(name)),
+    lib: listMatchingFiles('src/lib', (_rel, name) => /\.(ts|tsx)$/.test(name)),
+    data: listMatchingFiles('src/data', (_rel, name) => /\.(ts|tsx)$/.test(name)),
+    migrations: listMatchingFiles('supabase/migrations', (_rel, name) => /\.sql$/.test(name)),
+    edgeFunctions: listMatchingFiles(
+      'supabase/functions',
+      (rel, name) => name === 'index.ts' && !rel.includes('/_shared/'),
+      true,
+    ),
+    scripts: listMatchingFiles('scripts', (_rel, name) => /\.(mjs|js|ts)$/.test(name)),
+    pagesFunctions: listMatchingFiles('functions', (_rel, name) => /\.(ts|js)$/.test(name), true),
+  };
+}
+
+function flattenInventory(inv) {
+  return new Set([
+    ...(inv?.components || []),
+    ...(inv?.lib || []),
+    ...(inv?.data || []),
+    ...(inv?.migrations || []),
+    ...(inv?.edgeFunctions || []),
+    ...(inv?.scripts || []),
+    ...(inv?.pagesFunctions || []),
+  ]);
+}
+
+function buildInventoryBlock(data, addedFiles, removedFiles) {
+  const inv = data.autoInventory || scanProjectInventory();
+  const sections = [
+    ['컴포넌트 (`src/components`)', inv.components || []],
+    ['유틸·서비스 (`src/lib`)', inv.lib || []],
+    ['데이터 (`src/data`)', inv.data || []],
+    ['DB 마이그레이션 (`supabase/migrations`)', inv.migrations || []],
+    ['Edge Functions (`supabase/functions`)', inv.edgeFunctions || []],
+    ['스크립트 (`scripts`)', inv.scripts || []],
+    ['Pages Functions (`functions`)', inv.pagesFunctions || []],
+  ];
+
+  const lines = [
+    INV_START_MARKER,
+    '## 14. 프로젝트 파일 현황 (자동 스캔)',
+    '',
+    `- **스캔 기준일**: ${data.lastSyncedAt || data.updatedAt}`,
+    `- **추적 파일 수**: 총 ${flattenInventory(inv).size}개`,
+  ];
+
+  if (addedFiles.length > 0 || removedFiles.length > 0) {
+    const parts = [];
+    if (addedFiles.length > 0) parts.push(`추가 ${addedFiles.length}개`);
+    if (removedFiles.length > 0) parts.push(`삭제 ${removedFiles.length}개`);
+    lines.push(`- **직전 스캔 대비 변동**: ${parts.join(' · ')}`);
+  }
+
+  lines.push('');
+  lines.push('| 영역 | 파일 수 | 파일 목록 |');
+  lines.push('| --- | --- | --- |');
+
+  for (const [label, files] of sections) {
+    const listText =
+      files.length > 0
+        ? files
+            .map((f) => {
+              if (f.startsWith('supabase/functions/')) {
+                return `\`${path.posix.basename(path.posix.dirname(f))}\``;
+              }
+              if (f.startsWith('functions/')) {
+                return `\`${f.slice('functions/'.length)}\``;
+              }
+              return `\`${path.posix.basename(f)}\``;
+            })
+            .join(', ')
+        : '-';
+    lines.push(`| ${label} | ${files.length} | ${listText} |`);
+  }
+
+  lines.push('');
+  lines.push('> 이 영역은 `scripts/sync-checklist.mjs`(빌드·Git 훅 연동)에 의해 자동 갱신됩니다.');
+  lines.push(INV_END_MARKER);
+  return lines.join('\n');
+}
+
+function replaceOrAppendMarkerBlock(content, startMarker, endMarker, block) {
+  const startIdx = content.indexOf(startMarker);
+  const endIdx = content.indexOf(endMarker);
+  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+    return (
+      content.slice(0, startIdx) +
+      block +
+      content.slice(endIdx + endMarker.length)
+    );
+  }
+  return `${content.trimEnd()}\n\n---\n\n${block}\n`;
+}
+
+function updateHomepageMd(data, addedFiles, removedFiles, dryRun) {
   if (!fs.existsSync(HOMEPAGE_MD_PATH)) return false;
   const original = fs.readFileSync(HOMEPAGE_MD_PATH, 'utf8');
-  const block = buildHomepageStatusBlock(data);
-  let next;
+  const statusBlock = buildHomepageStatusBlock(data);
+  const inventoryBlock = buildInventoryBlock(data, addedFiles, removedFiles);
 
-  const startIdx = original.indexOf(START_MARKER);
-  const endIdx = original.indexOf(END_MARKER);
-  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-    next =
-      original.slice(0, startIdx) +
-      block +
-      original.slice(endIdx + END_MARKER.length);
-  } else {
-    next = `${original.trimEnd()}\n\n---\n\n${block}\n`;
-  }
+  let next = replaceOrAppendMarkerBlock(original, START_MARKER, END_MARKER, statusBlock);
+  next = replaceOrAppendMarkerBlock(next, INV_START_MARKER, INV_END_MARKER, inventoryBlock);
 
   if (next === original) return false;
   if (!dryRun) {
@@ -336,9 +467,19 @@ function main() {
   const summaryChanged = JSON.stringify(data.summary) !== JSON.stringify(nextSummary);
   data.summary = nextSummary;
 
-  const contentWouldChange = changes.length > 0 || summaryChanged;
+  const prevInventory = data.autoInventory || null;
+  const nextInventory = scanProjectInventory();
+  const prevFiles = flattenInventory(prevInventory);
+  const nextFiles = flattenInventory(nextInventory);
+  const addedFiles = prevInventory ? [...nextFiles].filter((f) => !prevFiles.has(f)) : [];
+  const removedFiles = prevInventory ? [...prevFiles].filter((f) => !nextFiles.has(f)) : [];
+  const inventoryChanged = JSON.stringify(prevInventory) !== JSON.stringify(nextInventory);
+  data.autoInventory = nextInventory;
+
+  const contentWouldChange = changes.length > 0 || summaryChanged || inventoryChanged;
   if (contentWouldChange || !data.lastSyncedAt) {
     data.lastSyncedAt = today;
+    data.updatedAt = today;
   }
 
   const nextJson = `${JSON.stringify(data, null, 2)}\n`;
@@ -348,10 +489,15 @@ function main() {
     fs.writeFileSync(CHECKLIST_PATH, nextJson, 'utf8');
   }
 
-  const mdChanged = updateHomepageMd(data, opts.dryRun);
+  const mdChanged = updateHomepageMd(data, addedFiles, removedFiles, opts.dryRun);
 
   if (changes.length > 0) {
     console.log(`[checklist-sync] 상태 변경: ${changes.join(', ')}`);
+  }
+  if (addedFiles.length > 0 || removedFiles.length > 0) {
+    console.log(
+      `[checklist-sync] 파일 변동 감지: +${addedFiles.length} / -${removedFiles.length}`,
+    );
   }
   console.log(
     `[checklist-sync] 진행률 ${data.summary.done}/${data.summary.total} (${data.summary.completionRate}%)${

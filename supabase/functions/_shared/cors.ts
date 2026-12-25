@@ -13,21 +13,7 @@ function isAllowedOrigin(origin: string): boolean {
     .map((item) => item.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
-  if ([...DEFAULT_ALLOWED_ORIGINS, ...extraOrigins].includes(origin)) {
-    return true;
-  }
-
-  try {
-    const parsed = new URL(origin);
-    // Allow AI Studio preview origins (*.run.app) over HTTPS
-    if (parsed.protocol === 'https:' && parsed.hostname.endsWith('.run.app')) {
-      return true;
-    }
-  } catch {
-    return false;
-  }
-
-  return false;
+  return [...DEFAULT_ALLOWED_ORIGINS, ...extraOrigins].includes(origin);
 }
 
 export function buildCorsHeaders(req: Request): Record<string, string> {

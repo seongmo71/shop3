@@ -1,3 +1,10 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'unsafe-inline' https://js.tosspayments.com https://*.tosspayments.com https://accounts.google.com https://apis.google.com https://t1.kakaocdn.net https://postcode.map.daum.net https://postcode.map.kakao.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com https://*.tosspayments.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.tosspayments.com https://*.tosspayments.com https://*.toss.im https://accounts.google.com https://nid.naver.com https://t1.kakaocdn.net; frame-src 'self' https://*.tosspayments.com https://*.toss.im https://accounts.google.com https://t1.kakaocdn.net https://postcode.map.daum.net https://postcode.map.kakao.com; object-src 'none'; base-uri 'self';
+
 /sitemap.xml
   Content-Type: application/xml; charset=utf-8
   Cache-Control: public, max-age=300

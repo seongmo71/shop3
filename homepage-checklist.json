@@ -10,12 +10,12 @@
     "tbd": "세부 정책 금액/기준 추후 확정 필요"
   },
   "summary": {
-    "total": 45,
-    "done": 32,
-    "pending": 6,
+    "total": 51,
+    "done": 37,
+    "pending": 7,
     "planned": 6,
     "tbd": 1,
-    "completionRate": 71.1
+    "completionRate": 72.5
   },
   "items": [
     {
@@ -109,6 +109,21 @@
       "relatedPaths": [
         "src/lib/postcodeService.ts",
         "src/components/ShopModals.tsx"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "UI-07",
+      "category": "storefront",
+      "phase": "phase1",
+      "priority": "high",
+      "status": "done",
+      "title": "헤더 회원가입 버튼 및 회원가입 2단 균등 높이 폼",
+      "description": "비로그인 헤더·모바일 드로어에 회원가입 버튼 추가, 회원가입 화면 좌측(01. 약관 동의·소셜 로그인·비회원 둘러보기) / 우측(02. 회원 정보 입력) 균등 높이 2단 레이아웃 적용",
+      "relatedPaths": [
+        "src/App.tsx",
+        "src/components/AuthView.tsx"
       ],
       "statusLabel": "완료",
       "completedAt": "2026-12-25"
@@ -721,7 +736,139 @@
         "src/components/AdminPage.tsx"
       ],
       "statusLabel": "추후 고도화"
+    },
+    {
+      "id": "SEC-01",
+      "category": "security_hardening",
+      "phase": "phase3",
+      "priority": "high",
+      "status": "done",
+      "title": "보안 응답 헤더 추가 (public/_headers)",
+      "description": "Cloudflare 응답 헤더에 X-Content-Type-Options, Referrer-Policy, Strict-Transport-Security, Permissions-Policy 및 Content-Security-Policy(초기 리포트 모드 권장) 추가",
+      "relatedPaths": [
+        "public/_headers"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "SEC-02",
+      "category": "security_hardening",
+      "phase": "phase3",
+      "priority": "high",
+      "status": "done",
+      "title": "네이버 OAuth 콜백 state 필수 검증 강화",
+      "description": "savedState 누락 시 검증을 통과시키지 않도록 !savedState || savedState !== state 조건으로 즉시 차단",
+      "relatedPaths": [
+        "src/App.tsx"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "SEC-03",
+      "category": "security_hardening",
+      "phase": "phase3",
+      "priority": "high",
+      "status": "done",
+      "title": "Edge Function CORS 허용 범위 축소",
+      "description": "임의의 https://*.run.app 허용을 제거하고 운영 도메인(mung-deuktem.shop)과 지정된 개발/프리뷰 출처만 허용",
+      "relatedPaths": [
+        "supabase/functions/_shared/cors.ts"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "SEC-04",
+      "category": "security_hardening",
+      "phase": "phase3",
+      "priority": "medium",
+      "status": "done",
+      "title": "toss-confirm 승인 후 DB 확정 실패 시 보상 취소 안전망",
+      "description": "토스 결제 승인 성공 후 금액 불일치 또는 confirm_paid_order 실패 시 자동 보상 취소 및 운영자 확인용 오류 기록 추가",
+      "relatedPaths": [
+        "supabase/functions/toss-confirm/index.ts"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
+      "id": "SEC-05",
+      "category": "security_hardening",
+      "phase": "phase4",
+      "priority": "low",
+      "status": "pending",
+      "title": "의존성 잠금 파일(package-lock.json) 유지 및 취약점 점검",
+      "description": "package-lock.json을 저장소에 유지하고 주기적 패키지 취약점 점검(npm audit) 체계 마련",
+      "relatedPaths": [
+        "package.json"
+      ],
+      "statusLabel": "구현/반영 필요"
     }
   ],
-  "lastSyncedAt": "2026-12-25"
+  "lastSyncedAt": "2026-12-25",
+  "autoInventory": {
+    "components": [
+      "src/components/AdminPage.tsx",
+      "src/components/Age14GateModal.tsx",
+      "src/components/AuthView.tsx",
+      "src/components/ErrorBoundary.tsx",
+      "src/components/PaymentResultPage.tsx",
+      "src/components/ProductDetail.tsx",
+      "src/components/ShopModals.tsx",
+      "src/components/SupportPage.tsx",
+      "src/components/TossPaymentWidget.tsx"
+    ],
+    "lib": [
+      "src/lib/adminService.ts",
+      "src/lib/ageUtils.ts",
+      "src/lib/authUtils.ts",
+      "src/lib/badgeUtils.ts",
+      "src/lib/googleAuth.ts",
+      "src/lib/imageUtils.ts",
+      "src/lib/memberService.ts",
+      "src/lib/oauthOrigin.ts",
+      "src/lib/paymentService.ts",
+      "src/lib/postcodeService.ts",
+      "src/lib/refundPolicy.ts",
+      "src/lib/reviewService.ts",
+      "src/lib/seo.ts",
+      "src/lib/supabase.ts"
+    ],
+    "data": [
+      "src/data/catalog.ts"
+    ],
+    "migrations": [
+      "supabase/migrations/20261224_order_lifecycle_refunds.sql",
+      "supabase/migrations/20261224_toss_payments.sql",
+      "supabase/migrations/20261225_account_security_withdrawal.sql",
+      "supabase/migrations/20261226_payment_policy_refund_queue.sql",
+      "supabase/migrations/20261227_age_14_plus_policy.sql"
+    ],
+    "edgeFunctions": [
+      "supabase/functions/toss-cancel/index.ts",
+      "supabase/functions/toss-confirm/index.ts"
+    ],
+    "scripts": [
+      "scripts/generate-seo-files.mjs",
+      "scripts/sync-checklist.mjs"
+    ],
+    "pagesFunctions": [
+      "functions/api/auth/naver/exchange.ts",
+      "functions/api/auth/naver/status.ts",
+      "functions/api/auth/naver/url.ts",
+      "functions/auth/callback.ts",
+      "functions/benefit.ts",
+      "functions/guide.ts",
+      "functions/privacy.ts",
+      "functions/product/[id].ts",
+      "functions/refund.ts",
+      "functions/rss.xml.ts",
+      "functions/shop.ts",
+      "functions/sitemap.xml.ts",
+      "functions/support.ts",
+      "functions/terms.ts"
+    ]
+  }
 }

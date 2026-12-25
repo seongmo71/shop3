@@ -1955,8 +1955,8 @@ function NaverCallbackHandler({
         if (!code || !state) {
           throw new Error('네이버 인증 코드가 전달되지 않았습니다.');
         }
-        if (savedState && savedState !== state) {
-          throw new Error('보안 상태값(state)이 일치하지 않습니다.');
+        if (!savedState || savedState !== state) {
+          throw new Error('보안 상태값(state)이 유효하지 않거나 만료되었습니다. 다시 로그인해 주세요.');
         }
 
         const { data, error } = await supabase.functions.invoke('naver-auth', {

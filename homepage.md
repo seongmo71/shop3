@@ -283,6 +283,22 @@
 5. **안전한 UI 처리**: Raw HTML 삽입을 배제하고 이미지 URL 검증(`sanitizeImageUrl`), 관리자 환불 시 확인 모달 및 사유 필수 입력 적용
 6. **CORS 제한**: Edge Functions(`_shared/cors.ts`)에서 허용된 운영/개발 Origin에만 응답 헤더 허용
 
+### 9.1 보안 · 안정성 점검 결과 및 보완 과제 (2026-12-25 기록)
+*(실사이트 대시보드 설정은 직접 확인이 불가하므로 현재 저장소 코드 기준 점검 결과입니다.)*
+
+| 영역 | 점수 | 핵심 요약 |
+| --- | --- | --- |
+| **보안** | **78 / 100** | 결제 금액 재검증·비밀값 분리·권한 제어·URL 검증 양호, 보안 헤더·콜백 `state` 필수 검증·CORS 축소 필요 |
+| **안정성** | **72 / 100** | 중복 결제 방지·오류 경계·안전 폴백 양호, DB 마이그레이션 운영 반영·보상 취소 안전망·웹훅 연동 필요 |
+| **종합** | **75 / 100** | 테스트 운영 양호 / 실결제 전환 전 아래 과제 보완 권장 |
+
+- [x] (`SEC-01`) **보안 응답 헤더 추가 (`public/_headers`)**: `X-Content-Type-Options`, `Referrer-Policy`, `Strict-Transport-Security`, `Permissions-Policy`, `Content-Security-Policy-Report-Only`
+- [x] (`SEC-02`) **네이버 OAuth 콜백 `state` 필수 검증 강화 (`src/App.tsx`)**: `!savedState || savedState !== state` 시 즉시 차단
+- [x] (`SEC-03`) **Edge Function CORS 허용 범위 축소 (`supabase/functions/_shared/cors.ts`)**: 임의의 `https://*.run.app` 허용 제거, 운영·지정 개발 출처만 허용
+- [x] (`SEC-04`) **승인 성공 후 DB 확정 실패 시 보상 취소 안전망 (`toss-confirm`)**: 금액 불일치 또는 `confirm_paid_order` 실패 시 자동 보상 취소/오류 기록
+- [ ] (`SEC-05`) **의존성 잠금 파일(`package-lock.json`) 유지 및 취약점 점검 (`npm audit`)**
+- [ ] (`PAY-05` / `PAY-06`) **DB 마이그레이션(`20261224`~`20261227`) 실행 및 `toss-confirm`/`toss-cancel` 재배포** (운영 강제 적용)
+
 ---
 
 ## 10. 환경 변수 목록 (값 제외)
@@ -310,6 +326,7 @@
 - [x] 관리자 페이지 6개 탭(`대시보드`, `주문/배송`, `결제`, `상품`, `회원/적립금`, `고객센터`)
 - [x] 토스페이먼츠 결제위젯 v2 연동 및 2단 독립 스크롤 주문·결제 모달
 - [x] 카카오 우편번호 검색 연동 (`t1.kakaocdn.net` 전환 및 `window.kakao.Postcode` 우선 적용)
+- [x] 헤더(데스크톱·모바일 메뉴) `회원가입` 버튼 추가 및 회원가입 2단 균등 높이 폼(좌측 약관 동의·소셜 로그인·비회원 둘러보기 / 우측 회원 정보 입력) 적용
 - [x] SEO 정적 파일 자동 생성(`sitemap.xml`, `rss.xml`, `robots.txt`, `_headers`)
 - [x] 상태별 고객 취소/취소요청/교환·반품 신청 및 관리자 강제 환불(부분 취소 포함) 확인 모달 구현
 - [x] 테스트 결제(퀵계좌이체) 승인 검증 완료
@@ -367,8 +384,8 @@ npx supabase functions deploy toss-cancel
 ## 13. 구현 진행 현황 (자동 동기화)
 
 - **마지막 동기화**: 2026-12-25
-- **진행률**: **32 / 45건 완료 (71.1%)**
-- **세부 집계**: 완료 32 · 구현/반영 필요 6 · 추후 고도화 6 · 추후 확정 1
+- **진행률**: **37 / 51건 완료 (72.5%)**
+- **세부 집계**: 완료 37 · 구현/반영 필요 7 · 추후 고도화 6 · 추후 확정 1
 
 | ID | 상태 | 항목 | 완료일 |
 | --- | --- | --- | --- |
@@ -378,6 +395,7 @@ npx supabase functions deploy toss-cancel
 | `UI-04` | [x] 완료 | 장바구니 드로어 및 2단 독립 스크롤 주문·결제 모달 | 2026-12-25 |
 | `UI-05` | [x] 완료 | 마이페이지 모달(적립금/주문 내역/회원 정보) | 2026-12-25 |
 | `UI-06` | [x] 완료 | 카카오 우편번호 검색 연동 (t1.kakaocdn.net) | 2026-12-25 |
+| `UI-07` | [x] 완료 | 헤더 회원가입 버튼 및 회원가입 2단 균등 높이 폼 | 2026-12-25 |
 | `AUTH-01` | [x] 완료 | 이메일/아이디 회원가입·로그인 및 신규 3,000P 지급 | 2026-12-25 |
 | `AUTH-02` | [x] 완료 | 소셜 간편 로그인(Google GIS · 네이버 OAuth) | 2026-12-25 |
 | `AUTH-03` | [x] 완료 | 비밀번호 재설정 화면 및 링크 만료·1회성 규칙 적용 | 2026-12-25 |
@@ -417,6 +435,32 @@ npx supabase functions deploy toss-cancel
 | `ENH-01` | [ ] 추후 고도화 | 주문·배송·취소 알림 연동(이메일/카카오 알림톡) | - |
 | `ENH-02` | [ ] 추후 고도화 | 상품 재고 관리 · 옵션별 SKU · 추가금 지원 | - |
 | `ENH-03` | [ ] 추후 고도화 | 매출 차트 · CSV 내보내기 · 쿠폰/정기구독 | - |
+| `SEC-01` | [x] 완료 | 보안 응답 헤더 추가 (public/_headers) | 2026-12-25 |
+| `SEC-02` | [x] 완료 | 네이버 OAuth 콜백 state 필수 검증 강화 | 2026-12-25 |
+| `SEC-03` | [x] 완료 | Edge Function CORS 허용 범위 축소 | 2026-12-25 |
+| `SEC-04` | [x] 완료 | toss-confirm 승인 후 DB 확정 실패 시 보상 취소 안전망 | 2026-12-25 |
+| `SEC-05` | [ ] 구현/반영 필요 | 의존성 잠금 파일(package-lock.json) 유지 및 취약점 점검 | - |
 
 > 이 영역은 `scripts/sync-checklist.mjs` 및 Git 훅에 의해 자동 갱신됩니다.
 <!-- CHECKLIST_STATUS_END -->
+
+---
+
+<!-- AUTO_INVENTORY_START -->
+## 14. 프로젝트 파일 현황 (자동 스캔)
+
+- **스캔 기준일**: 2026-12-25
+- **추적 파일 수**: 총 47개
+
+| 영역 | 파일 수 | 파일 목록 |
+| --- | --- | --- |
+| 컴포넌트 (`src/components`) | 9 | `AdminPage.tsx`, `Age14GateModal.tsx`, `AuthView.tsx`, `ErrorBoundary.tsx`, `PaymentResultPage.tsx`, `ProductDetail.tsx`, `ShopModals.tsx`, `SupportPage.tsx`, `TossPaymentWidget.tsx` |
+| 유틸·서비스 (`src/lib`) | 14 | `adminService.ts`, `ageUtils.ts`, `authUtils.ts`, `badgeUtils.ts`, `googleAuth.ts`, `imageUtils.ts`, `memberService.ts`, `oauthOrigin.ts`, `paymentService.ts`, `postcodeService.ts`, `refundPolicy.ts`, `reviewService.ts`, `seo.ts`, `supabase.ts` |
+| 데이터 (`src/data`) | 1 | `catalog.ts` |
+| DB 마이그레이션 (`supabase/migrations`) | 5 | `20261224_order_lifecycle_refunds.sql`, `20261224_toss_payments.sql`, `20261225_account_security_withdrawal.sql`, `20261226_payment_policy_refund_queue.sql`, `20261227_age_14_plus_policy.sql` |
+| Edge Functions (`supabase/functions`) | 2 | `toss-cancel`, `toss-confirm` |
+| 스크립트 (`scripts`) | 2 | `generate-seo-files.mjs`, `sync-checklist.mjs` |
+| Pages Functions (`functions`) | 14 | `api/auth/naver/exchange.ts`, `api/auth/naver/status.ts`, `api/auth/naver/url.ts`, `auth/callback.ts`, `benefit.ts`, `guide.ts`, `privacy.ts`, `product/[id].ts`, `refund.ts`, `rss.xml.ts`, `shop.ts`, `sitemap.xml.ts`, `support.ts`, `terms.ts` |
+
+> 이 영역은 `scripts/sync-checklist.mjs`(빌드·Git 훅 연동)에 의해 자동 갱신됩니다.
+<!-- AUTO_INVENTORY_END -->
