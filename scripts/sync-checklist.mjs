@@ -53,18 +53,23 @@ const CODE_CHECKS = {
   'UI-05': () =>
     fileContains('src/components/ShopModals.tsx', 'MemberModal') &&
     fileExists('src/lib/memberService.ts'),
+  'UI-06': () =>
+    fileContains('src/lib/postcodeService.ts', 'https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js') &&
+    fileContains('src/components/ShopModals.tsx', 'getPostcodeConstructor'),
   'AUTH-01': () => fileExists('src/components/AuthView.tsx'),
   'AUTH-02': () =>
     fileExists('src/lib/googleAuth.ts') && fileContains('src/App.tsx', 'naver-auth'),
   'AUTH-03': () =>
     fileContains('src/components/AuthView.tsx', 'resetPasswordForEmail') &&
-    fileContains('src/components/AuthView.tsx', 'updateUser'),
+    fileContains('src/components/AuthView.tsx', 'updateUser') &&
+    fileContains('src/App.tsx', '/reset-password'),
   'AUTH-04': () =>
     fileContains('src/components/ShopModals.tsx', 'updateUser') &&
     fileContains('src/components/ShopModals.tsx', /현재\s*비밀번호/),
   'AUTH-05': () =>
-    fileContains('src/lib/memberService.ts', /withdraw_member|delete_member_account/) &&
-    fileContains('src/components/ShopModals.tsx', /회원\s*탈퇴/),
+    fileContains('src/lib/memberService.ts', /withdraw_member_account|withdraw_member|delete_member_account/) &&
+    fileContains('src/components/ShopModals.tsx', /회원\s*탈퇴/) &&
+    fileExists('supabase/migrations/20261225_account_security_withdrawal.sql'),
   'AUTH-06': () =>
     fileContains('src/components/ShopModals.tsx', /진행\s*중인\s*주문/) &&
     fileContains('src/components/ShopModals.tsx', /탈퇴/),
@@ -75,6 +80,13 @@ const CODE_CHECKS = {
     fileContains('src/components/ShopModals.tsx', 'PolicyModal') &&
     fileExists('functions/privacy.ts') &&
     fileExists('functions/terms.ts'),
+  'LEGAL-02': () =>
+    fileContains('src/components/ShopModals.tsx', '개인정보 처리 위탁') &&
+    fileContains('src/components/ShopModals.tsx', '5년간 분리 보관'),
+  'LEGAL-03': () =>
+    fileContains('src/components/ShopModals.tsx', '임시 정지') &&
+    fileContains('src/components/ShopModals.tsx', '소명 절차') &&
+    fileContains('src/components/ShopModals.tsx', '90일간 재가입'),
   'PAY-01': () =>
     fileContains('src/lib/paymentService.ts', 'create_pending_order') &&
     fileContains('supabase/functions/toss-confirm/index.ts', 'totalAmount'),
@@ -87,6 +99,19 @@ const CODE_CHECKS = {
   'PAY-04': () =>
     fileContains('src/App.tsx', 'requestOrderAction') &&
     fileContains('src/components/ShopModals.tsx', '교환/반품 신청'),
+  'PAY-08': () =>
+    fileContains('src/lib/refundPolicy.ts', 'calculatePartialRefundBreakdown') &&
+    fileContains('src/components/AdminPage.tsx', 'calculatePartialRefundBreakdown'),
+  'PAY-09': () =>
+    fileContains('src/lib/refundPolicy.ts', 'getPaymentFailureGuide') &&
+    fileContains('src/components/PaymentResultPage.tsx', 'getPaymentFailureGuide') &&
+    fileExists('supabase/migrations/20261226_payment_policy_refund_queue.sql'),
+  'PAY-10': () =>
+    fileContains('src/components/ShopModals.tsx', 'WITHDRAWAL_PERIOD_DAYS') &&
+    fileContains('src/components/ShopModals.tsx', '청약철회·환불 규정'),
+  'PAY-11': () =>
+    fileContains('src/components/ShopModals.tsx', 'getRefundDeadlineInfo') &&
+    fileContains('src/components/ShopModals.tsx', '부분 환불'),
   'ADM-01': () =>
     fileExists('src/components/AdminPage.tsx') &&
     fileContains('src/components/AdminPage.tsx', "'payments'") &&
@@ -96,7 +121,8 @@ const CODE_CHECKS = {
     fileContains('src/components/AdminPage.tsx', 'cancelOrderWithPayment'),
   'ADM-03': () =>
     fileContains('src/components/AdminPage.tsx', /환불\s*대기함/) &&
-    fileContains('src/components/AdminPage.tsx', /긴급/),
+    fileContains('src/components/AdminPage.tsx', /긴급/) &&
+    fileExists('supabase/migrations/20261226_payment_policy_refund_queue.sql'),
   'ADM-04': () => fileContains('src/components/AdminPage.tsx', /결제방식별\s*통계/),
   'ADM-05': () =>
     fileContains('supabase/functions/toss-confirm/index.ts', 'payment_issuer') ||

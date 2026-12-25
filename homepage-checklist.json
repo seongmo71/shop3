@@ -2,7 +2,7 @@
   "project": "멍득템 (Mung Deuktem)",
   "domain": "https://mung-deuktem.shop/",
   "sourceDocument": "homepage.md",
-  "updatedAt": "2026-12-24",
+  "updatedAt": "2026-12-25",
   "statusLegend": {
     "done": "구현 및 검증 완료",
     "pending": "운영 반영 또는 필수 구현 필요",
@@ -10,12 +10,12 @@
     "tbd": "세부 정책 금액/기준 추후 확정 필요"
   },
   "summary": {
-    "total": 43,
-    "done": 30,
+    "total": 44,
+    "done": 31,
     "pending": 6,
     "planned": 6,
     "tbd": 1,
-    "completionRate": 69.8
+    "completionRate": 70.5
   },
   "items": [
     {
@@ -99,6 +99,21 @@
       "completedAt": "2026-12-25"
     },
     {
+      "id": "UI-06",
+      "category": "storefront",
+      "phase": "phase1",
+      "priority": "high",
+      "status": "done",
+      "title": "카카오 우편번호 검색 연동 (t1.kakaocdn.net)",
+      "description": "주문·결제 모달 내 임베디드 우편번호 검색 연동(종료 예정 t1.daumcdn.net → t1.kakaocdn.net 전환 및 window.kakao.Postcode 우선 적용)",
+      "relatedPaths": [
+        "src/lib/postcodeService.ts",
+        "src/components/ShopModals.tsx"
+      ],
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
+    },
+    {
       "id": "AUTH-01",
       "category": "auth_security_legal",
       "phase": "phase1",
@@ -141,7 +156,10 @@
       "policy": "유효시간 30분 / 1회성 사용 (사용·재발급 시 이전 링크 무효화)",
       "relatedPaths": [
         "/login",
-        "src/components/AuthView.tsx"
+        "/reset-password",
+        "src/components/AuthView.tsx",
+        "src/App.tsx",
+        "src/lib/seo.ts"
       ],
       "statusLabel": "완료",
       "completedAt": "2026-12-25"
@@ -173,7 +191,8 @@
       "policy": "거래·결제 기록 5년 분리 보관 후 파기 (전자상거래법)",
       "relatedPaths": [
         "src/components/ShopModals.tsx",
-        "supabase/migrations/"
+        "src/lib/memberService.ts",
+        "supabase/migrations/20261225_account_security_withdrawal.sql"
       ],
       "statusLabel": "완료",
       "completedAt": "2026-12-25"
@@ -189,7 +208,8 @@
       "policy": "진행 중 주문/취소/반품 존재 시 탈퇴 차단",
       "relatedPaths": [
         "src/components/ShopModals.tsx",
-        "supabase/migrations/"
+        "src/lib/memberService.ts",
+        "supabase/migrations/20261225_account_security_withdrawal.sql"
       ],
       "statusLabel": "완료",
       "completedAt": "2026-12-25"
@@ -205,7 +225,8 @@
       "policy": "탈퇴 후 90일 제한 (일반·소셜 동일 적용)",
       "relatedPaths": [
         "src/components/AuthView.tsx",
-        "supabase/migrations/"
+        "src/lib/memberService.ts",
+        "supabase/migrations/20261225_account_security_withdrawal.sql"
       ],
       "statusLabel": "완료",
       "completedAt": "2026-12-25"
@@ -373,6 +394,7 @@
       "description": "단순 변심 부분 환불로 무료배송 미달 시 초도+반품비 고객 부담, 할인액은 판매가 비율 비례 안분(원 단위 절사) 적용",
       "policy": "판매가 비율 비례 안분(원 단위 절사) / 무료배송 미달 시 초도+반품비 고객 부담",
       "relatedPaths": [
+        "src/lib/refundPolicy.ts",
         "supabase/functions/toss-cancel/index.ts",
         "src/components/AdminPage.tsx"
       ],
@@ -390,8 +412,10 @@
       "policy": "미결제/결제 대기 주문 24시간 유지 후 자동 만료",
       "relatedPaths": [
         "/payment/fail",
+        "src/lib/refundPolicy.ts",
         "src/components/PaymentResultPage.tsx",
-        "supabase/migrations/"
+        "src/components/AdminPage.tsx",
+        "supabase/migrations/20261226_payment_policy_refund_queue.sql"
       ],
       "statusLabel": "완료",
       "completedAt": "2026-12-25"
@@ -406,6 +430,7 @@
       "description": "청약철회 7일, 3영업일 이내 환불(미이행 시 연 15% 지연이자), 예외 품목 사전 고지를 결제 버튼 부근에 노출하고 취소/탈퇴 진입 동선을 명확히 유지",
       "policy": "청약철회 7일 / 환불 3영업일 / 지연이자 연 15%",
       "relatedPaths": [
+        "src/lib/refundPolicy.ts",
         "src/components/ShopModals.tsx",
         "/refund"
       ],
@@ -421,6 +446,7 @@
       "title": "고객 결제/환불 상세 내역 보강",
       "description": "마이페이지에서 결제 수단, 부분 환불 내역, 잔여 결제액, 영수증/환불 진행 상태를 직관적으로 확인하도록 확장",
       "relatedPaths": [
+        "src/lib/refundPolicy.ts",
         "src/components/ShopModals.tsx"
       ],
       "statusLabel": "완료",
@@ -480,7 +506,10 @@
       "description": "cancel_requested/return_requested 전용 대기함과 접수 시각 기준 영업일 카운트다운 경고 표시",
       "policy": "잔여 2영업일 주의 / 잔여 1영업일 긴급 / 초과 지연 경고",
       "relatedPaths": [
-        "src/components/AdminPage.tsx"
+        "src/lib/refundPolicy.ts",
+        "src/components/AdminPage.tsx",
+        "src/lib/adminService.ts",
+        "supabase/migrations/20261226_payment_policy_refund_queue.sql"
       ],
       "statusLabel": "완료",
       "completedAt": "2026-12-25"

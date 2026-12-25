@@ -67,7 +67,9 @@
 │   ├── sitemap.xml             # 빌드 시 자동 갱신
 │   └── rss.xml                 # 빌드 시 자동 갱신
 ├── scripts/
-│   └── generate-seo-files.mjs  # 빌드 후 sitemap.xml / rss.xml 생성 스크립트
+│   ├── generate-seo-files.mjs  # 빌드 후 sitemap.xml / rss.xml 생성 스크립트
+│   └── sync-checklist.mjs      # 구현 상태 자동 점검 및 체크리스트/문서 동기화 스크립트
+├── .githooks/                  # Git pre-commit / post-commit 체크리스트 자동 동기화 훅
 ├── functions/                  # Cloudflare Pages Functions (SEO/라우트/인증 보조)
 │   ├── sitemap.xml.ts
 │   ├── rss.xml.ts
@@ -78,19 +80,21 @@
 │   ├── types.ts                # 도메인 TypeScript 타입 정의
 │   ├── data/catalog.ts         # 기본 카탈로그, 등급 메타, 케어 가이드
 │   ├── components/
-│   │   ├── AuthView.tsx        # 로그인·회원가입 화면 (일반/구글/네이버)
+│   │   ├── AuthView.tsx        # 로그인·회원가입·비밀번호 재설정 화면 (일반/구글/네이버)
 │   │   ├── ProductDetail.tsx   # 상품 상세 페이지 (옵션·후기·찜·바로주문)
-│   │   ├── ShopModals.tsx      # 혜택/마이페이지/장바구니/2단 주문·결제/정책/검색 모달
+│   │   ├── ShopModals.tsx      # 혜택/마이페이지/장바구니/2단 주문·결제(우편번호 검색)/정책/검색 모달
 │   │   ├── TossPaymentWidget.tsx # 토스 결제위젯 v2 마운트 및 결제 요청 래퍼
-│   │   ├── PaymentResultPage.tsx # /payment/success, /payment/fail 결과 처리
+│   │   ├── PaymentResultPage.tsx # /payment/success, /payment/fail 결과 및 오류 코드별 안내 처리
 │   │   ├── SupportPage.tsx     # 고객센터 (공지사항 · Q&A)
-│   │   ├── AdminPage.tsx       # 관리자 콘솔 (6개 탭 + 강제 환불 확인 모달)
+│   │   ├── AdminPage.tsx       # 관리자 콘솔 (통합 탭 + 환불 대기함 + 강제 환불 확인 모달)
 │   │   └── ErrorBoundary.tsx   # 예외 방어 경계
 │   └── lib/
 │       ├── supabase.ts         # Supabase 클라이언트 초기화
-│       ├── memberService.ts    # 회원·포인트·주문·찜 조회/변경
-│       ├── adminService.ts     # 관리자 CRUD, 이미지 업로드·정제
+│       ├── memberService.ts    # 회원·포인트·주문·찜·탈퇴 조회/변경
+│       ├── adminService.ts     # 관리자 CRUD, 이미지 업로드·정제, 만료 주문 정리
 │       ├── paymentService.ts   # 주문 생성 RPC, 승인·취소 함수 호출, 취소/반품 요청
+│       ├── refundPolicy.ts     # 주문 상태 표기, 3영업일 기한 계산, 부분 환불 안분, 결제 오류 안내
+│       ├── postcodeService.ts  # 카카오 우편번호 검색 SDK 로더 (t1.kakaocdn.net)
 │       ├── reviewService.ts    # 상품 후기 조회·작성
 │       ├── seo.ts              # 라우트별 title/meta/canonical 동적 적용
 │       ├── authUtils.ts / googleAuth.ts / oauthOrigin.ts
@@ -98,8 +102,10 @@
 └── supabase/
     ├── schema.sql              # 기본 전체 스키마
     ├── migrations/
-    │   ├── 20261224_toss_payments.sql          # 토스 결제 컬럼 및 승인/대기 주문 RPC
-    │   └── 20261224_order_lifecycle_refunds.sql # 상품준비중/취소요청/반품신청 및 부분 환불 RPC
+    │   ├── 20261224_toss_payments.sql                # 토스 결제 컬럼 및 승인/대기 주문 RPC
+    │   ├── 20261224_order_lifecycle_refunds.sql      # 상품준비중/취소요청/반품신청 및 부분 환불 RPC
+    │   ├── 20261225_account_security_withdrawal.sql  # 회원 탈퇴(익명화/5년 보관/90일 제한) 마이그레이션
+    │   └── 20261226_payment_policy_refund_queue.sql  # requested_at, 24시간 만료 expires_at 및 정리 RPC
     └── functions/
         ├── _shared/cors.ts     # 허용 Origin 기반 CORS 헬퍼
         ├── toss-confirm/       # 토스 결제 승인 + 서버 금액 검증 + 주문 확정
@@ -119,10 +125,10 @@
 | `/benefit` | 멤버십 혜택 | 신규 3,000P 및 등급별 적립·혜택 안내 |
 | `/guide` | 케어 가이드 | 반려견 케어 콘텐츠 아티클 탐색 및 상세 읽기 |
 | `/support` | 고객센터 | 고정 공지사항 열람, Q&A 목록 및 신규 문의 등록 |
-| `/login`, `/signup` | 로그인 / 회원가입 | 아이디·이메일 가입(아이디 중복 확인), Google/네이버 간편 로그인 |
+| `/login`, `/signup`, `/reset-password` | 로그인 / 회원가입 / 비밀번호 재설정 | 아이디·이메일 가입(아이디 중복 확인), 비밀번호 재설정, Google/네이버 간편 로그인 |
 | `/auth/callback` | 네이버 OAuth 콜백 | 인가 코드 검증, Supabase 세션 발급, 연락처 자동 동기화 |
 | `/payment/success` | 결제 성공 처리 | `toss-confirm` 호출로 승인 검증, 장바구니 비우기, 영수증 표시 |
-| `/payment/fail` | 결제 실패 처리 | 토스 오류 코드·메시지 안내 및 재시도 이동 |
+| `/payment/fail` | 결제 실패 처리 | 토스 오류 코드별 상세 원인·해결 안내 및 24시간 만료 안내 |
 | `/admin` | 관리자 페이지 | `role = 'admin'` 계정만 접근 가능 (일반 회원은 안내 화면 차단) |
 
 ### 4.2 주요 모달 · 드로어
@@ -299,26 +305,30 @@
 - [x] 이메일/아이디 · Google · 네이버 로그인 및 3,000P 신규 가입 혜택
 - [x] 관리자 페이지 6개 탭(`대시보드`, `주문/배송`, `결제`, `상품`, `회원/적립금`, `고객센터`)
 - [x] 토스페이먼츠 결제위젯 v2 연동 및 2단 독립 스크롤 주문·결제 모달
+- [x] 카카오 우편번호 검색 연동 (`t1.kakaocdn.net` 전환 및 `window.kakao.Postcode` 우선 적용)
 - [x] SEO 정적 파일 자동 생성(`sitemap.xml`, `rss.xml`, `robots.txt`, `_headers`)
 - [x] 상태별 고객 취소/취소요청/교환·반품 신청 및 관리자 강제 환불(부분 취소 포함) 확인 모달 구현
 - [x] 테스트 결제(퀵계좌이체) 승인 검증 완료
 
-### Phase 2. 최신 취소·환불 마이그레이션 반영 (진행/점검 필요)
-- [ ] Supabase Dashboard → SQL Editor에서 `supabase/migrations/20261224_order_lifecycle_refunds.sql` 실행
+### Phase 2. DB 마이그레이션 · 배포 반영 (진행/점검 필요)
+- [ ] Supabase Dashboard → SQL Editor에서 `20261224_order_lifecycle_refunds.sql`, `20261225_account_security_withdrawal.sql`, `20261226_payment_policy_refund_queue.sql` 실행
+- [ ] Supabase Auth 설정: 이메일 OTP/복구 링크 유효시간 `1800초`(30분), Redirect URL `https://mung-deuktem.shop/reset-password` 등록
 - [ ] `npx supabase functions deploy toss-cancel` 배포 실행
 - [ ] 프론트엔드 최신 코드 빌드 및 Cloudflare 재배포
 - [ ] 실사이트에서 `결제완료 → 즉시 취소`, `상품준비중 → 취소 요청 → 관리자 승인`, `배송중 → 교환/반품 신청`, `관리자 부분 환불` 시나리오 검증
 
-### Phase 3. 실결제(라이브) 전환 및 법적·계정 필수 요건 완료
-- [ ] 비밀번호 재설정 화면 구현 및 이메일 링크 **유효시간 30분 / 1회성 사용** 설정 적용
-- [ ] 회원 정보 수정에 **이메일·비밀번호 변경 + 현재 비밀번호 재입력 본인 확인** 추가
-- [ ] 회원 탈퇴 기능 구현 (진행 중 주문·취소·반품 시 **탈퇴 차단**, **익명화 + 소프트 딜리트**, 거래 기록 **5년 분리 보관 후 파기**, **90일 재가입 제한**, 소셜 계정 연동 해제 포함)
-- [ ] **개인정보 처리방침** 갱신 및 상시 노출 점검 (수집 항목, 위탁사, 5년 분리 보관, 탈퇴 파기 절차)
-- [ ] **이용약관** 갱신 및 상시 노출 점검 (어뷰징 **즉시 임시 정지 + 이메일 소명 절차**, 90일 재가입 제한, 포인트 정책)
-- [ ] **기본 배송비 / 무료배송 조건 금액** 확정 및 부분 환불 계산식(판매가 비례 안분·원 단위 절사, 무료배송 미달 시 초도+반품비 고객 부담) 반영
-- [ ] 결제 직전(`ShippingModal`) **청약철회 7일 · 3영업일 환불 규정 고지** 추가 및 다크패턴(숨긴 취소/탈퇴) 점검
-- [ ] `/payment/fail` **오류 코드별 상세 원인 안내**(한도 초과/잔액 부족 등) 및 **24시간 주문 유지·자동 만료** 안내/정리 로직 추가
-- [ ] 관리자 페이지 내 **3영업일 환불 대기함** 및 **잔여 2영업일 `주의` / 잔여 1영업일 `긴급` / 초과 `지연`** 경고 배지 구현
+### Phase 3. 실결제(라이브) 전환 및 법적·계정 필수 요건
+- [x] 비밀번호 재설정 화면 구현 (`/reset-password`, 유효시간 30분 / 1회성 안내 포함)
+- [x] 회원 정보 수정에 **이메일·비밀번호 변경 + 현재 비밀번호 재입력 본인 확인** 추가
+- [x] 회원 탈퇴 기능 구현 (진행 중 주문·취소·반품 시 **탈퇴 차단**, **익명화 + 소프트 딜리트**, 거래 기록 **5년 분리 보관 후 파기**, **90일 재가입 제한**, 소셜 계정 안내 포함)
+- [x] **개인정보 처리방침** 갱신 및 상시 노출 반영 (수집 항목, 위탁사, 5년 분리 보관, 탈퇴 파기 절차)
+- [x] **이용약관** 갱신 및 상시 노출 반영 (어뷰징 **즉시 임시 정지 + 이메일 소명 절차**, 90일 재가입 제한, 포인트 정책)
+- [x] 부분 환불 계산식(판매가 비례 안분·원 단위 절사, 무료배송 미달 시 초도+반품비 고객 부담) 구현
+- [ ] **기본 배송비 / 무료배송 조건 금액** 확정 (현재 미정)
+- [x] 결제 직전(`ShippingModal`) **청약철회 7일 · 3영업일 환불 규정 고지** 추가 및 필수 확인 체크박스 적용
+- [x] `/payment/fail` **오류 코드별 상세 원인 안내**(한도 초과/잔액 부족 등) 및 **24시간 주문 유지·자동 만료** 안내/정리 로직 추가
+- [x] 고객 마이페이지 결제/환불 상세 내역 보강 (부분 환불액·잔여 결제액·3영업일 기한 표시)
+- [x] 관리자 페이지 내 **3영업일 환불 대기함** 및 **잔여 2영업일 `주의` / 잔여 1영업일 `긴급` / 초과 `지연`** 경고 배지 구현
 - [ ] 토스페이먼츠 가맹점 심사 및 계약 완료(사업자 정보·하단 푸터·이용약관/환불정책 실정보 검수)
 - [ ] 테스트 키(`test_gck_...` / `test_gsk_...`) → 운영 키(`live_gck_...` / `live_gsk_...`) 교체 및 Edge Functions 재배포
 - [ ] 소액 실결제(카드/계좌이체) 승인·취소·부분 환불 최종 테스트
@@ -352,8 +362,8 @@ npx supabase functions deploy toss-cancel
 ## 13. 구현 진행 현황 (자동 동기화)
 
 - **마지막 동기화**: 2026-12-25
-- **진행률**: **30 / 43건 완료 (69.8%)**
-- **세부 집계**: 완료 30 · 구현/반영 필요 6 · 추후 고도화 6 · 추후 확정 1
+- **진행률**: **31 / 44건 완료 (70.5%)**
+- **세부 집계**: 완료 31 · 구현/반영 필요 6 · 추후 고도화 6 · 추후 확정 1
 
 | ID | 상태 | 항목 | 완료일 |
 | --- | --- | --- | --- |
@@ -362,6 +372,7 @@ npx supabase functions deploy toss-cancel
 | `UI-03` | [x] 완료 | 멤버십 혜택 · 케어 가이드 · 고객센터 화면 | 2026-12-25 |
 | `UI-04` | [x] 완료 | 장바구니 드로어 및 2단 독립 스크롤 주문·결제 모달 | 2026-12-25 |
 | `UI-05` | [x] 완료 | 마이페이지 모달(적립금/주문 내역/회원 정보) | 2026-12-25 |
+| `UI-06` | [x] 완료 | 카카오 우편번호 검색 연동 (t1.kakaocdn.net) | 2026-12-25 |
 | `AUTH-01` | [x] 완료 | 이메일/아이디 회원가입·로그인 및 신규 3,000P 지급 | 2026-12-25 |
 | `AUTH-02` | [x] 완료 | 소셜 간편 로그인(Google GIS · 네이버 OAuth) | 2026-12-25 |
 | `AUTH-03` | [x] 완료 | 비밀번호 재설정 화면 및 링크 만료·1회성 규칙 적용 | 2026-12-25 |
