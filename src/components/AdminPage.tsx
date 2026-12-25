@@ -28,6 +28,7 @@ import {
   deleteAdminNotice,
   deleteAdminProduct,
   deleteAdminQna,
+  expireStalePendingOrders,
   fetchAdminOrderItems,
   loadAdminDashboardData,
   saveAdminNotice,
@@ -38,6 +39,12 @@ import {
   uploadProductImage,
 } from '../lib/adminService';
 import { cancelOrderWithPayment } from '../lib/paymentService';
+import {
+  calculatePartialRefundBreakdown,
+  DELAY_INTEREST_RATE_PERCENT,
+  formatRemainingExpireText,
+  getRefundDeadlineInfo,
+} from '../lib/refundPolicy';
 import {
   AdminMemberRecord,
   ManagedProduct,
@@ -55,7 +62,7 @@ import {
 } from '../types';
 import { startNaverOAuth } from './AuthView';
 
-type AdminTab = 'dashboard' | 'orders' | 'payments' | 'products' | 'members' | 'support';
+type AdminTab = 'dashboard' | 'refunds' | 'orders' | 'payments' | 'products' | 'members' | 'support';
 
 type PaymentFilter = 'all' | 'paid' | 'pending' | 'failed' | 'cancelled';
 
@@ -115,13 +122,13 @@ function getPaymentStatusMeta(status: OrderStatus): {
 const ORDER_STATUS_META: Record<OrderStatus, { label: string; className: string }> = {
   pending_payment: { label: '결제 대기', className: 'bg-[#FAF9F6] text-[#756F67] border-[#D9D2C7]' },
   payment_failed: { label: '결제 실패', className: 'bg-[#FDF4F2] text-[#7D2E18] border-[#E7C2B8]' },
-  confirmed: { label: '결제완료', className: 'bg-[#FDF4F2] text-[#9A4329] border-[#E7C2B8]' },
+  confirmed: { label: '결제 완료', className: 'bg-[#FDF4F2] text-[#9A4329] border-[#E7C2B8]' },
   preparing: { label: '상품준비중', className: 'bg-[#FAF5EB] text-[#8B5E12] border-[#E5D3B3]' },
-  cancel_requested: { label: '취소 요청중', className: 'bg-[#FDF4F2] text-[#9A4329] border-[#E7C2B8]' },
+  cancel_requested: { label: '취소 요청중 (환불 진행 중)', className: 'bg-[#FDF4F2] text-[#9A4329] border-[#E7C2B8]' },
   shipped: { label: '배송중', className: 'bg-[#F0F4F8] text-[#28517A] border-[#C6D6E6]' },
   delivered: { label: '배송 완료', className: 'bg-[#EEF5F0] text-[#245C3E] border-[#C3DEC9]' },
-  return_requested: { label: '교환/반품 신청', className: 'bg-[#FDF4F2] text-[#9A4329] border-[#E7C2B8]' },
-  cancelled: { label: '주문 취소', className: 'bg-[#F4F1EA] text-[#756F67] border-[#D9D2C7]' },
+  return_requested: { label: '교환/반품 신청 (환불 진행 중)', className: 'bg-[#FDF4F2] text-[#9A4329] border-[#E7C2B8]' },
+  cancelled: { label: '주문 취소 (환불 완료)', className: 'bg-[#F4F1EA] text-[#756F67] border-[#D9D2C7]' },
 };
 
 function isOrderRefundable(order: OrderRecord): boolean {
@@ -205,6 +212,10 @@ export function AdminPage({
   const [cancelModalReason, setCancelModalReason] = useState('');
   const [cancelModalError, setCancelModalError] = useState('');
   const [cancellingPaymentId, setCancellingPaymentId] = useState<string | null>(null);
+  const [calcItemPrice, setCalcItemPrice] = useState('');
+  const [calcShippingFee, setCalcShippingFee] = useState('0');
+  const [calcSellerFault, setCalcSellerFault] = useState(false);
+  const [expiringStale, setExpiringStale] = useState(false);
 
   // Members filters & adjustment state
   const [memberSearch, setMemberSearch] = useState('');
@@ -310,6 +321,27 @@ export function AdminPage({
       pendingQnaCount,
     };
   }, [orders, members, products, qnaItems]);
+
+  const refundQueue = useMemo(() => {
+    const items = orders
+      .filter((order) => order.status === 'cancel_requested' || order.status === 'return_requested')
+      .map((order) => ({
+        order,
+        deadline: getRefundDeadlineInfo(order.requestedAtMs ?? order.updatedAtMs),
+      }));
+    items.sort((a, b) => {
+      if (a.deadline.priorityRank !== b.deadline.priorityRank) {
+        return a.deadline.priorityRank - b.deadline.priorityRank;
+      }
+      return a.deadline.requestedAtMs - b.deadline.requestedAtMs;
+    });
+    return {
+      items,
+      overdueCount: items.filter((entry) => entry.deadline.severity === 'overdue').length,
+      urgentCount: items.filter((entry) => entry.deadline.severity === 'urgent').length,
+      cautionCount: items.filter((entry) => entry.deadline.severity === 'caution').length,
+    };
+  }, [orders]);
 
   const memberMap = useMemo(() => {
     const map = new Map<string, AdminMemberRecord>();
@@ -441,6 +473,9 @@ export function AdminPage({
     setCancelModalAmount(String(remaining));
     setCancelModalReason(defaultReason || order.requestReason || '');
     setCancelModalError('');
+    setCalcItemPrice('');
+    setCalcShippingFee('0');
+    setCalcSellerFault(false);
   };
 
   const closeCancelModal = () => {
@@ -449,6 +484,26 @@ export function AdminPage({
     setCancelModalAmount('');
     setCancelModalReason('');
     setCancelModalError('');
+    setCalcItemPrice('');
+    setCalcShippingFee('0');
+    setCalcSellerFault(false);
+  };
+
+  const handleExpireStaleOrders = async () => {
+    setExpiringStale(true);
+    try {
+      const count = await expireStalePendingOrders();
+      await fetchDashboard();
+      showToast(
+        count > 0
+          ? `24시간 경과 미결제·결제 실패 주문 ${count}건을 자동 만료 처리했습니다.`
+          : '만료 처리할 24시간 경과 주문이 없습니다.',
+      );
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '만료 주문 정리 실패');
+    } finally {
+      setExpiringStale(false);
+    }
   };
 
   const handleSaveOrder = async (order: OrderRecord) => {
@@ -1081,6 +1136,15 @@ export function AdminPage({
         {(
           [
             { id: 'dashboard', label: '대시보드' },
+            {
+              id: 'refunds',
+              label:
+                refundQueue.overdueCount > 0
+                  ? `환불 대기함 (지연 ${refundQueue.overdueCount})`
+                  : refundQueue.items.length > 0
+                    ? `환불 대기함 (${refundQueue.items.length})`
+                    : '환불 대기함',
+            },
             { id: 'orders', label: `주문/배송 (${stats.orderCount})` },
             { id: 'payments', label: `결제 (${paymentStats.totalCount})` },
             { id: 'products', label: `상품 (${stats.productCount})` },
@@ -1115,6 +1179,28 @@ export function AdminPage({
       {/* 1. Dashboard */}
       {tab === 'dashboard' && (
         <div className="space-y-8">
+          {(refundQueue.overdueCount > 0 || refundQueue.urgentCount > 0) && (
+            <div className="bg-[#FDF4F2] border border-[#9A4329] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="space-y-0.5">
+                <p className="font-semibold text-[#9A4329]">
+                  {refundQueue.overdueCount > 0
+                    ? `지연 경고: 3영업일 환불 기한 초과 ${refundQueue.overdueCount}건 (연 ${DELAY_INTEREST_RATE_PERCENT}% 지연이자 위험)`
+                    : `긴급: 환불 기한 잔여 1영업일 이내 ${refundQueue.urgentCount}건`}
+                </p>
+                <p className="text-[#57524C]">
+                  전자상거래법에 따라 청약철회/회수 확인 후 3영업일 이내 환불이 의무입니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab('refunds')}
+                className="px-3.5 py-2 bg-[#9A4329] text-white font-medium hover:bg-[#823620] cursor-pointer shrink-0"
+              >
+                환불 대기함 바로가기 →
+              </button>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white border border-[#EAE4DB] p-5">
               <p className="text-[11px] text-[#756F67]">누적 결제 금액 (취소 제외)</p>
@@ -1196,6 +1282,115 @@ export function AdminPage({
                   );
                 })}
               </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 1-2. 3-Business-Day Refund Queue (환불 대기함) */}
+      {tab === 'refunds' && (
+        <div className="space-y-5">
+          {refundQueue.overdueCount > 0 && (
+            <div className="bg-[#9A4329] text-white p-4 text-xs flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold">
+                지연 경고: 3영업일 환불 기한 초과 {refundQueue.overdueCount}건 — 미이행 시 연 {DELAY_INTEREST_RATE_PERCENT}% 지연이자가 발생합니다. 최상단 건부터 즉시 처리해 주세요.
+              </span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white border border-[#EAE4DB] p-5">
+              <p className="text-[11px] text-[#756F67]">전체 대기 건수</p>
+              <p className="text-2xl font-semibold text-[#1C1B19] mt-2 tabular-nums">
+                {refundQueue.items.length}건
+              </p>
+            </div>
+            <div className="bg-white border border-[#E7C2B8] p-5">
+              <p className="text-[11px] text-[#9A4329]">3영업일 초과 (지연 경고)</p>
+              <p className="text-2xl font-semibold text-[#9A4329] mt-2 tabular-nums">
+                {refundQueue.overdueCount}건
+              </p>
+            </div>
+            <div className="bg-white border border-[#E7C2B8] p-5">
+              <p className="text-[11px] text-[#9A4329]">잔여 1영업일 (긴급)</p>
+              <p className="text-2xl font-semibold text-[#9A4329] mt-2 tabular-nums">
+                {refundQueue.urgentCount}건
+              </p>
+            </div>
+            <div className="bg-white border border-[#E5D3B3] p-5">
+              <p className="text-[11px] text-[#8B5E12]">잔여 2영업일 (주의)</p>
+              <p className="text-2xl font-semibold text-[#8B5E12] mt-2 tabular-nums">
+                {refundQueue.cautionCount}건
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#EAE4DB] divide-y divide-[#EAE4DB]">
+            {refundQueue.items.length === 0 ? (
+              <p className="px-5 py-12 text-center text-xs text-[#756F67]">
+                현재 처리 대기 중인 취소 요청 또는 교환/반품 신청 건이 없습니다.
+              </p>
+            ) : (
+              refundQueue.items.map(({ order, deadline }) => {
+                const buyer = getOrderBuyerInfo(order);
+                const meta = ORDER_STATUS_META[order.status] ?? ORDER_STATUS_META.confirmed;
+                const remaining = Math.max(0, order.totalAmount - (order.refundedAmount ?? 0));
+                return (
+                  <div
+                    key={order.id}
+                    className={`p-5 flex flex-wrap items-start justify-between gap-4 text-xs ${
+                      deadline.severity === 'overdue'
+                        ? 'bg-[#FDF4F2]/70'
+                        : deadline.severity === 'urgent'
+                          ? 'bg-[#FDF8F6]'
+                          : ''
+                    }`}
+                  >
+                    <div className="space-y-1.5 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`px-2 py-0.5 border text-[11px] ${deadline.badgeClassName}`}>
+                          {deadline.badgeLabel}
+                        </span>
+                        <span className={`px-2 py-0.5 border text-[11px] ${meta.className}`}>
+                          {meta.label}
+                        </span>
+                        <span className="text-sm font-semibold text-[#1C1B19]">{buyer.label}</span>
+                        <span className="text-[11px] text-[#756F67] tabular-nums">{order.orderNumber}</span>
+                      </div>
+                      <p className="text-[#57524C]">{order.itemsSummary}</p>
+                      <p className="text-[11px] text-[#756F67] tabular-nums">
+                        접수: {formatDateTime(deadline.requestedAtMs)} · 3영업일 마감:{' '}
+                        <strong className="text-[#1C1B19]">{formatDate(deadline.deadlineMs)}</strong> ·{' '}
+                        {deadline.detailText}
+                      </p>
+                      <p className="text-[11px] text-[#57524C]">
+                        결제 수단: {order.paymentMethod || (order.paymentProvider === 'points_only' ? '포인트 전액 결제' : '기존 주문')}
+                        {order.discountWon > 0 ? ` · 사용 할인 -${order.discountWon.toLocaleString()}원` : ''}
+                      </p>
+                      <p className="text-[11px] text-[#9A4329] bg-white border border-[#E7C2B8] px-2.5 py-1 inline-block">
+                        고객 사유: {order.requestReason || '사유 미입력'}
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-end gap-2 shrink-0 tabular-nums">
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-[#1C1B19]">
+                          잔여 {remaining.toLocaleString()}원
+                        </p>
+                        <p className="text-[11px] text-[#756F67]">
+                          원 결제 {order.totalAmount.toLocaleString()}원
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openCancelModal(order, order.requestReason || '환불 대기함 처리')}
+                        className="px-3.5 h-8 bg-[#9A4329] text-white text-[11px] font-medium hover:bg-[#823620] whitespace-nowrap cursor-pointer"
+                      >
+                        결제 취소(강제 환불)
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
             )}
           </div>
         </div>
@@ -1495,12 +1690,22 @@ export function AdminPage({
                 </button>
               ))}
             </div>
-            <input
-              value={paymentSearch}
-              onChange={(e) => setPaymentSearch(e.target.value)}
-              placeholder="주문자, 아이디, 주문번호, 결제수단 검색"
-              className="w-full sm:w-72 h-9 px-3 bg-white border border-[#D4CCC0] text-xs outline-none focus:border-[#1C1B19]"
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={expiringStale}
+                onClick={() => void handleExpireStaleOrders()}
+                className="h-9 px-3 border border-[#D4CCC0] bg-white text-xs font-medium text-[#57524C] hover:text-[#1C1B19] hover:bg-[#FAF9F6] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                {expiringStale ? '정리 중...' : '24시간 만료 주문 정리'}
+              </button>
+              <input
+                value={paymentSearch}
+                onChange={(e) => setPaymentSearch(e.target.value)}
+                placeholder="주문자, 아이디, 주문번호, 결제수단 검색"
+                className="w-full sm:w-64 h-9 px-3 bg-white border border-[#D4CCC0] text-xs outline-none focus:border-[#1C1B19]"
+              />
+            </div>
           </div>
 
           <div className="bg-white border border-[#EAE4DB] divide-y divide-[#EAE4DB]">
@@ -1551,6 +1756,12 @@ export function AdminPage({
                       <p className="text-[11px] text-[#756F67] truncate">
                         {order.itemsSummary}
                       </p>
+
+                      {(order.status === 'pending_payment' || order.status === 'payment_failed') && (
+                        <p className="text-[11px] text-[#8B5E12] bg-[#FAF5EB] border border-[#E5D3B3] px-2 py-0.5 inline-block tabular-nums">
+                          {formatRemainingExpireText(order.expiresAtMs, order.createdAtMs)} (24시간 후 자동 만료)
+                        </p>
+                      )}
 
                       {order.requestReason && (
                         <p className="text-[11px] text-[#9A4329] bg-[#FDF4F2] border border-[#E7C2B8] px-2.5 py-1 inline-block">
@@ -2826,6 +3037,82 @@ export function AdminPage({
                         : `취소 금액: ${displayCancelAmount.toLocaleString()}원 (전액 취소)`}
                   </p>
                 </label>
+
+                {isTossOrder && (
+                  <div className="bg-[#FAF9F6] border border-[#E5DFD5] p-3 space-y-2.5 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#1C1B19]">부분 환불 안분 계산기</span>
+                      <span className="text-[#756F67]">원 단위 절사</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="block space-y-1">
+                        <span className="text-[#57524C]">환불 상품 판매가 (원)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={target.subtotal || target.totalAmount}
+                          value={calcItemPrice}
+                          onChange={(e) => setCalcItemPrice(e.target.value)}
+                          placeholder="예: 30000"
+                          className="w-full h-8 px-2 bg-white border border-[#D4CCC0] text-xs tabular-nums outline-none focus:border-[#1C1B19]"
+                        />
+                      </label>
+                      <label className="block space-y-1">
+                        <span className="text-[#57524C]">배송비 차감 (미정·직접 입력)</span>
+                        <input
+                          type="number"
+                          min={0}
+                          disabled={calcSellerFault}
+                          value={calcSellerFault ? '0' : calcShippingFee}
+                          onChange={(e) => setCalcShippingFee(e.target.value)}
+                          placeholder="0"
+                          className="w-full h-8 px-2 bg-white border border-[#D4CCC0] text-xs tabular-nums outline-none focus:border-[#1C1B19] disabled:bg-[#F4F1EA]"
+                        />
+                      </label>
+                    </div>
+                    <label className="flex items-center gap-2 text-[#57524C] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={calcSellerFault}
+                        onChange={(e) => setCalcSellerFault(e.target.checked)}
+                        className="w-3.5 h-3.5 accent-[#9A4329]"
+                      />
+                      <span>판매자 귀책 (파손·오배송 등 — 배송비 차감 없음)</span>
+                    </label>
+                    {Number(calcItemPrice) > 0 && (() => {
+                      const breakdown = calculatePartialRefundBreakdown({
+                        orderSubtotal: target.subtotal || target.totalAmount,
+                        totalDiscountWon: target.discountWon || 0,
+                        refundItemSubtotal: Number(calcItemPrice),
+                        shippingDeductionWon: Number(calcShippingFee) || 0,
+                        isSellerFault: calcSellerFault,
+                      });
+                      const clampedRefund = Math.min(remaining, breakdown.finalRefundAmount);
+                      return (
+                        <div className="pt-2 border-t border-[#E5DFD5] flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                          <div className="text-[#57524C] space-y-0.5">
+                            <p>
+                              할인 안분 차감: <strong>-{breakdown.proratedDiscountWon.toLocaleString()}원</strong>
+                              {breakdown.shippingDeductionWon > 0
+                                ? ` · 배송비 -${breakdown.shippingDeductionWon.toLocaleString()}원`
+                                : ''}
+                            </p>
+                            <p className="text-[#1C1B19] font-semibold">
+                              권장 환불액: {clampedRefund.toLocaleString()}원
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setCancelModalAmount(String(clampedRefund))}
+                            className="px-2.5 h-7 border border-[#1C1B19] bg-white text-[11px] font-medium text-[#1C1B19] hover:bg-[#EFECE5] cursor-pointer"
+                          >
+                            계산 금액 적용
+                          </button>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
 
                 <label className="block space-y-1.5">
                   <span className="text-[11px] font-medium text-[#1C1B19]">취소 사유 *</span>

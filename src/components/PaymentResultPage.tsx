@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { confirmTossPayment, consumePendingOrderSource } from '../lib/paymentService';
+import { getPaymentFailureGuide, PENDING_ORDER_EXPIRE_HOURS } from '../lib/refundPolicy';
 import { OrderReceipt } from '../types';
 
 interface PaymentResultPageProps {
@@ -27,6 +28,7 @@ export function PaymentResultPage({
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
   const [errorCode, setErrorCode] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [failedOrderId, setFailedOrderId] = useState('');
 
   useEffect(() => {
     if (mode === 'fail') {
@@ -36,6 +38,7 @@ export function PaymentResultPage({
         params.get('message')?.trim().slice(0, 300) ||
           '결제가 취소되었거나 진행 중 오류가 발생했습니다.',
       );
+      setFailedOrderId(params.get('orderId')?.trim().slice(0, 64) || '');
       setStatus('error');
       return;
     }
@@ -76,6 +79,7 @@ export function PaymentResultPage({
         setErrorMessage(
           err instanceof Error ? err.message : '결제 최종 승인 중 오류가 발생했습니다.',
         );
+        setFailedOrderId(orderId);
         setStatus('error');
       }
     };
@@ -83,8 +87,11 @@ export function PaymentResultPage({
     void runConfirm();
   }, [mode, authReady, hasAuthUser, onPaymentConfirmed]);
 
+  const failureGuide =
+    status === 'error' ? getPaymentFailureGuide(errorCode, errorMessage) : null;
+
   return (
-    <section className="max-w-[520px] mx-auto px-4 sm:px-6 py-16 sm:py-24">
+    <section className="max-w-[560px] mx-auto px-4 sm:px-6 py-16 sm:py-24">
       <div className="bg-white border border-[#EAE4DB] p-6 sm:p-8 text-center space-y-5">
         {status === 'loading' && (
           <>
@@ -137,7 +144,7 @@ export function PaymentResultPage({
                 onClick={onOpenOrders}
                 className="flex-1 py-2.5 border border-[#1C1B19] text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
               >
-                주문 내역 보기
+                주문·환불 내역 보기
               </button>
               <button
                 type="button"
@@ -150,33 +157,52 @@ export function PaymentResultPage({
           </>
         )}
 
-        {status === 'error' && (
+        {status === 'error' && failureGuide && (
           <>
             <XCircle className="w-10 h-10 text-[#9A4329] mx-auto" />
             <div className="space-y-1.5">
-              <h1 className="text-xl font-semibold text-[#1C1B19]">결제를 완료하지 못했습니다</h1>
-              <p className="text-xs text-[#57524C] break-words">{errorMessage}</p>
-              {errorCode && (
-                <p className="text-[11px] text-[#756F67] tabular-nums">오류 코드: {errorCode}</p>
+              <h1 className="text-xl font-semibold text-[#1C1B19]">{failureGuide.title}</h1>
+              <p className="text-xs text-[#57524C] break-words leading-relaxed">
+                {failureGuide.cause}
+              </p>
+              {failedOrderId && (
+                <p className="text-[11px] text-[#756F67] tabular-nums">주문번호: {failedOrderId}</p>
               )}
             </div>
-            <p className="text-[11px] text-[#756F67]">
-              사용하려던 포인트는 차감되지 않았습니다. 장바구니에서 다시 결제를 진행해 주세요.
-            </p>
+
+            <div className="bg-[#FAF9F6] border border-[#EAE4DB] p-4 text-left text-xs space-y-2 leading-relaxed">
+              <div>
+                <p className="font-semibold text-[#1C1B19]">해결 방법 안내</p>
+                <p className="text-[#57524C] mt-0.5">{failureGuide.action}</p>
+              </div>
+              <div className="pt-2 border-t border-[#E5DFD5]">
+                <p className="font-semibold text-[#1C1B19]">주문 유지 시간 및 포인트 안내</p>
+                <p className="text-[#57524C] mt-0.5">
+                  미결제(결제 대기) 및 결제 실패 주문은{' '}
+                  <strong>{PENDING_ORDER_EXPIRE_HOURS}시간 유지 후 자동 만료</strong>되며,
+                  사용하려던 포인트는 차감되지 않았습니다.
+                </p>
+              </div>
+              <div className="pt-2 border-t border-[#E5DFD5] flex items-center justify-between text-[11px] text-[#756F67]">
+                <span>오류 코드: {failureGuide.code}</span>
+                <span>고객센터: 070-4833-0000</span>
+              </div>
+            </div>
+
             <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => onNavigate('/shop')}
                 className="flex-1 py-2.5 border border-[#D4CCC0] text-xs font-medium text-[#1C1B19] hover:bg-[#FAF9F6] cursor-pointer"
               >
-                스토어로 돌아가기
+                장바구니/스토어로 돌아가기
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('/')}
+                onClick={onOpenOrders}
                 className="flex-1 py-2.5 bg-[#1C1B19] text-white text-xs font-medium hover:bg-[#33312E] cursor-pointer"
               >
-                홈으로 이동
+                주문 내역 확인
               </button>
             </div>
           </>

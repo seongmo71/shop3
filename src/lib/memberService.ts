@@ -45,7 +45,7 @@ function toMs(isoString: string | null | undefined): number {
 const BASE_ORDER_SELECT_COLUMNS =
   'id, user_id, order_number, items_summary, item_count, subtotal, points_used, points_earned, discount_won, total_amount, status, tracking_number, recipient_name, phone, postcode, address, address_detail, delivery_request, created_at, updated_at';
 
-const FULL_ORDER_SELECT_COLUMNS = `${BASE_ORDER_SELECT_COLUMNS}, payment_provider, payment_key, payment_method, paid_at, refunded_amount, request_reason`;
+const FULL_ORDER_SELECT_COLUMNS = `${BASE_ORDER_SELECT_COLUMNS}, payment_provider, payment_key, payment_method, paid_at, refunded_amount, request_reason, requested_at, expires_at`;
 
 function isMissingPaymentColumnError(error: { code?: string; message?: string } | null): boolean {
   if (!error) return false;
@@ -57,7 +57,9 @@ function isMissingPaymentColumnError(error: { code?: string; message?: string } 
     msg.includes('payment_method') ||
     msg.includes('paid_at') ||
     msg.includes('refunded_amount') ||
-    msg.includes('request_reason')
+    msg.includes('request_reason') ||
+    msg.includes('requested_at') ||
+    msg.includes('expires_at')
   );
 }
 
@@ -80,6 +82,8 @@ function mapOrderRow(row: Record<string, unknown>): OrderRecord {
       typeof row.request_reason === 'string' && row.request_reason.trim()
         ? row.request_reason.trim()
         : undefined,
+    requestedAtMs: row.requested_at ? toMs(row.requested_at as string) : undefined,
+    expiresAtMs: row.expires_at ? toMs(row.expires_at as string) : undefined,
     paymentProvider: (row.payment_provider as OrderRecord['paymentProvider']) || undefined,
     paymentKey: typeof row.payment_key === 'string' && row.payment_key ? row.payment_key : undefined,
     paymentMethod:

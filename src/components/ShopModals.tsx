@@ -9,6 +9,14 @@ import {
   updateMemberContactEmail,
 } from '../lib/memberService';
 import { isTossPaymentsConfigured } from '../lib/paymentService';
+import {
+  DELAY_INTEREST_RATE_PERCENT,
+  getRefundDeadlineInfo,
+  ORDER_STATUS_DISPLAY,
+  PENDING_ORDER_EXPIRE_HOURS,
+  REFUND_DEADLINE_BUSINESS_DAYS,
+  WITHDRAWAL_PERIOD_DAYS,
+} from '../lib/refundPolicy';
 import { supabase } from '../lib/supabase';
 import {
   CartItem,
@@ -638,24 +646,30 @@ export function MemberModal({
                     {visibleOrders.map((order) => {
                       const isExpanded = expandedOrderId === order.id;
                       const items = orderItemsMap[order.id] || [];
-                      const refundedAmount = order.refundedAmount ?? 0;
+                      const refundedAmount = Math.max(0, order.refundedAmount ?? 0);
+                      const remainingRefundable = Math.max(0, order.totalAmount - refundedAmount);
                       const isPartiallyRefunded =
                         refundedAmount > 0 && refundedAmount < order.totalAmount;
                       const isRequestOpen = requestFormState?.orderId === order.id;
+                      const isPendingRefund =
+                        order.status === 'cancel_requested' || order.status === 'return_requested';
+                      const deadlineInfo = isPendingRefund
+                        ? getRefundDeadlineInfo(order.requestedAtMs ?? order.updatedAtMs)
+                        : null;
                       const statusMeta =
                         order.status === 'cancelled'
-                          ? { label: '주문 취소됨', className: 'text-[#756F67]' }
+                          ? { label: ORDER_STATUS_DISPLAY.cancelled, className: 'text-[#756F67]' }
                           : order.status === 'preparing'
-                            ? { label: '상품준비중', className: 'text-[#8B5E12]' }
+                            ? { label: ORDER_STATUS_DISPLAY.preparing, className: 'text-[#8B5E12]' }
                             : order.status === 'cancel_requested'
-                              ? { label: '취소 요청중', className: 'text-[#9A4329]' }
+                              ? { label: ORDER_STATUS_DISPLAY.cancel_requested, className: 'text-[#9A4329]' }
                               : order.status === 'shipped'
-                                ? { label: '배송중', className: 'text-[#28517A]' }
+                                ? { label: ORDER_STATUS_DISPLAY.shipped, className: 'text-[#28517A]' }
                                 : order.status === 'delivered'
-                                  ? { label: '배송 완료', className: 'text-[#245C3E]' }
+                                  ? { label: ORDER_STATUS_DISPLAY.delivered, className: 'text-[#245C3E]' }
                                   : order.status === 'return_requested'
-                                    ? { label: '교환/반품 신청됨', className: 'text-[#9A4329]' }
-                                    : { label: '결제완료', className: 'text-[#2F4B26]' };
+                                    ? { label: ORDER_STATUS_DISPLAY.return_requested, className: 'text-[#9A4329]' }
+                                    : { label: ORDER_STATUS_DISPLAY.confirmed, className: 'text-[#2F4B26]' };
                       return (
                         <li key={order.id} className="border border-[#EAE4DB] bg-[#FAF9F6]">
                           <div className="p-4">
@@ -670,6 +684,11 @@ export function MemberModal({
                                 <span className={`text-xs font-semibold ${statusMeta.className}`}>
                                   {statusMeta.label}
                                 </span>
+                                {deadlineInfo && (
+                                  <p className="text-[10px] text-[#756F67]">
+                                    처리 기한: {formatDate(deadlineInfo.deadlineMs)}
+                                  </p>
+                                )}
                                 {isPartiallyRefunded && (
                                   <p className="text-[11px] text-[#9A4329] tabular-nums">
                                     부분 환불 {refundedAmount.toLocaleString()}원
@@ -681,15 +700,30 @@ export function MemberModal({
                             <div className="mt-3 text-xs text-[#57524C] space-y-0.5">
                               <p>{order.itemsSummary}</p>
                               <p>{order.recipientName} · {order.address} {order.addressDetail}</p>
-                              {order.paymentMethod && <p>결제 수단: {order.paymentMethod}</p>}
+                              <p>
+                                결제 수단:{' '}
+                                {order.paymentMethod ||
+                                  (order.paymentProvider === 'points_only' ? '포인트 전액 결제' : '일반 결제')}
+                              </p>
                               {order.trackingNumber && <p>운송장 번호: {order.trackingNumber}</p>}
                               {order.requestReason && (
                                 <p className="text-[#9A4329]">요청 사유: {order.requestReason}</p>
                               )}
                             </div>
 
-                            <div className="mt-2 text-right text-sm font-medium tabular-nums">
-                              {order.totalAmount.toLocaleString()}원
+                            <div className="mt-2.5 bg-white border border-[#EAE4DB] px-3 py-2 text-xs tabular-nums flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[#756F67]">
+                                {isPartiallyRefunded
+                                  ? `원 결제 ${order.totalAmount.toLocaleString()}원 · 환불 ${refundedAmount.toLocaleString()}원`
+                                  : order.status === 'cancelled'
+                                    ? `환불 완료 ${order.totalAmount.toLocaleString()}원`
+                                    : '결제 금액'}
+                              </span>
+                              <span className="font-semibold text-[#1C1B19]">
+                                {isPartiallyRefunded
+                                  ? `잔여 ${remainingRefundable.toLocaleString()}원`
+                                  : `${order.totalAmount.toLocaleString()}원`}
+                              </span>
                             </div>
 
                             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -773,14 +807,14 @@ export function MemberModal({
                             )}
 
                             {order.status === 'cancel_requested' && (
-                              <p className="mt-2 text-[11px] text-[#756F67] bg-white border border-[#EAE4DB] px-3 py-2">
-                                취소 요청이 접수되었습니다. 관리자 확인 후 결제 취소 및 환불이 진행됩니다.
+                              <p className="mt-2 text-[11px] text-[#756F67] bg-white border border-[#EAE4DB] px-3 py-2 leading-relaxed">
+                                취소 요청이 접수되었습니다. 영업일 기준 {REFUND_DEADLINE_BUSINESS_DAYS}일 이내 결제 취소 및 환불이 진행됩니다.
                               </p>
                             )}
 
                             {order.status === 'return_requested' && (
-                              <p className="mt-2 text-[11px] text-[#756F67] bg-white border border-[#EAE4DB] px-3 py-2">
-                                교환/반품 신청이 접수되었습니다. 상품 회수 및 검수 확인 후 환불 처리됩니다.
+                              <p className="mt-2 text-[11px] text-[#756F67] bg-white border border-[#EAE4DB] px-3 py-2 leading-relaxed">
+                                교환/반품 신청이 접수되었습니다. 상품 회수 및 검수 확인 후 영업일 기준 {REFUND_DEADLINE_BUSINESS_DAYS}일 이내 환불 처리됩니다. (단순 변심 부분 환불 시 할인액은 상품가 비율 안분·원 단위 절사)
                               </p>
                             )}
 
@@ -1447,6 +1481,14 @@ export function ShippingModal({
   const [addressGuide, setAddressGuide] = useState('');
   const [tossController, setTossController] = useState<TossWidgetController | null>(null);
   const [widgetError, setWidgetError] = useState('');
+  const [agreedRefundPolicy, setAgreedRefundPolicy] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setAgreedRefundPolicy(false);
+    }
+  }, [open]);
+
   if (!open) return null;
 
   const orderSubtotal = orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -1457,7 +1499,9 @@ export function ShippingModal({
   const tossConfigured = isTossPaymentsConfigured();
   const needsTossWidget = discountedTotal > 0;
   const submitDisabled =
-    submitting || (needsTossWidget && (!tossConfigured || !tossController?.isReady));
+    submitting ||
+    !agreedRefundPolicy ||
+    (needsTossWidget && (!tossConfigured || !tossController?.isReady));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="shipping-modal-title">
@@ -1749,6 +1793,37 @@ export function ShippingModal({
                       <p>결제할 추가 금액이 없어 별도 결제 수단 선택 없이 바로 주문이 확정됩니다.</p>
                     </div>
                   )}
+                </div>
+
+                <div className="bg-white border border-[#E5DFD5] p-3 text-[11px] text-[#57524C] leading-relaxed space-y-1.5 shrink-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#1C1B19]">청약철회 및 환불 규정 안내</span>
+                    <a
+                      href="/refund"
+                      className="text-[11px] text-[#9A4329] underline underline-offset-2 hover:text-[#823620]"
+                    >
+                      전체 보기
+                    </a>
+                  </div>
+                  <p>
+                    • 수령 후 <strong>{WITHDRAWAL_PERIOD_DAYS}일 이내</strong> 청약철회 가능 · 철회/회수 확인 후{' '}
+                    <strong>{REFUND_DEADLINE_BUSINESS_DAYS}영업일 이내 환불</strong> (미이행 시 연 {DELAY_INTEREST_RATE_PERCENT}% 지연이자)
+                  </p>
+                  <p>
+                    • 단순 변심 부분 환불로 무료배송 미달 시 초도·반품비 고객 부담 / 할인액은 상품가 비율 비례 안분(원 단위 절사)
+                  </p>
+                  <p>
+                    • 미결제·결제 실패 주문은 <strong>{PENDING_ORDER_EXPIRE_HOURS}시간 유지 후 자동 만료</strong>되며, 주문 취소·반품은 마이페이지에서 언제든 신청 가능합니다.
+                  </p>
+                  <label className="flex items-start gap-2 pt-1.5 border-t border-[#F0ECE6] text-[#1C1B19] font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={agreedRefundPolicy}
+                      onChange={(e) => setAgreedRefundPolicy(e.target.checked)}
+                      className="mt-0.5 w-3.5 h-3.5 accent-[#9A4329]"
+                    />
+                    <span>[필수] 위 청약철회·환불 규정 및 결제 조건을 확인했습니다.</span>
+                  </label>
                 </div>
 
                 <div className="flex gap-2 pt-3 border-t border-[#E5DFD5] shrink-0">

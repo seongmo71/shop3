@@ -64,6 +64,8 @@ export interface OrderRecord {
   refundedAmount?: number;
   status: OrderStatus;
   requestReason?: string;
+  requestedAtMs?: number;
+  expiresAtMs?: number;
   paymentProvider?: PaymentProvider;
   paymentKey?: string;
   paymentMethod?: string;

@@ -11,11 +11,11 @@
   },
   "summary": {
     "total": 43,
-    "done": 25,
-    "pending": 11,
+    "done": 30,
+    "pending": 6,
     "planned": 6,
     "tbd": 1,
-    "completionRate": 58.1
+    "completionRate": 69.8
   },
   "items": [
     {
@@ -368,7 +368,7 @@
       "category": "payment_refund_ops",
       "phase": "phase3",
       "priority": "high",
-      "status": "pending",
+      "status": "done",
       "title": "부분 환불 배송비 및 쿠폰·포인트 안분 계산식 구현",
       "description": "단순 변심 부분 환불로 무료배송 미달 시 초도+반품비 고객 부담, 할인액은 판매가 비율 비례 안분(원 단위 절사) 적용",
       "policy": "판매가 비율 비례 안분(원 단위 절사) / 무료배송 미달 시 초도+반품비 고객 부담",
@@ -376,14 +376,15 @@
         "supabase/functions/toss-cancel/index.ts",
         "src/components/AdminPage.tsx"
       ],
-      "statusLabel": "구현/반영 필요"
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
     },
     {
       "id": "PAY-09",
       "category": "payment_refund_ops",
       "phase": "phase3",
       "priority": "high",
-      "status": "pending",
+      "status": "done",
       "title": "결제 실패 오류 코드별 상세 안내 및 24시간 자동 만료",
       "description": "카드 한도 초과/잔액 부족/인증 실패 등 구체적 원인 안내와 미결제(결제 대기) 주문 유지·만료 시간 명시 및 정리 배치 추가",
       "policy": "미결제/결제 대기 주문 24시간 유지 후 자동 만료",
@@ -392,14 +393,15 @@
         "src/components/PaymentResultPage.tsx",
         "supabase/migrations/"
       ],
-      "statusLabel": "구현/반영 필요"
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
     },
     {
       "id": "PAY-10",
       "category": "payment_refund_ops",
       "phase": "phase3",
       "priority": "critical",
-      "status": "pending",
+      "status": "done",
       "title": "결제 직전 환불 규정 고지 및 다크패턴 방지 점검",
       "description": "청약철회 7일, 3영업일 이내 환불(미이행 시 연 15% 지연이자), 예외 품목 사전 고지를 결제 버튼 부근에 노출하고 취소/탈퇴 진입 동선을 명확히 유지",
       "policy": "청약철회 7일 / 환불 3영업일 / 지연이자 연 15%",
@@ -407,20 +409,22 @@
         "src/components/ShopModals.tsx",
         "/refund"
       ],
-      "statusLabel": "구현/반영 필요"
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
     },
     {
       "id": "PAY-11",
       "category": "payment_refund_ops",
       "phase": "phase3",
       "priority": "medium",
-      "status": "pending",
+      "status": "done",
       "title": "고객 결제/환불 상세 내역 보강",
       "description": "마이페이지에서 결제 수단, 부분 환불 내역, 잔여 결제액, 영수증/환불 진행 상태를 직관적으로 확인하도록 확장",
       "relatedPaths": [
         "src/components/ShopModals.tsx"
       ],
-      "statusLabel": "구현/반영 필요"
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
     },
     {
       "id": "PAY-12",
@@ -471,14 +475,15 @@
       "category": "admin",
       "phase": "phase3",
       "priority": "critical",
-      "status": "pending",
+      "status": "done",
       "title": "관리자 3영업일 환불 대기함 및 기한 경고 배지",
       "description": "cancel_requested/return_requested 전용 대기함과 접수 시각 기준 영업일 카운트다운 경고 표시",
       "policy": "잔여 2영업일 주의 / 잔여 1영업일 긴급 / 초과 지연 경고",
       "relatedPaths": [
         "src/components/AdminPage.tsx"
       ],
-      "statusLabel": "구현/반영 필요"
+      "statusLabel": "완료",
+      "completedAt": "2026-12-25"
     },
     {
       "id": "ADM-04",
